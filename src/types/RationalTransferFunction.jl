@@ -92,7 +92,7 @@ gpole(F::Polynomial{T}) where T = zeros(T,0)
 gain(F::RationalTransferFunction) = F.gain
 gain(F::Polynomial) = last(F.coeffs)
 gpole(F::RationalTransferFunction) = [F.poles; Inf*ones(Int,max(0,degree(F.num)-degree(F.den)))]
-gzero(F::RationalTransferFunction) = [F.zeros; Inf*ones(Int,max(0,degree(F.den)-degree(F.num)))]
+gzero(F::RationalTransferFunction) = [F.zeros; Inf*ones(Int,max(0,degree(F.den)-max(0,degree(F.num))))]
 
 
 function Base.convert(::Type{PQ}, pq::RationalTransferFunction) where {PQ <:RationalFunction}
@@ -642,7 +642,9 @@ with `Ts` the system sampling time.
 function evalfr(R::VecOrMat{<:RationalTransferFunction}; fval::Number = 0) 
     length(R) > 0 ? Ts = R[1].Ts : Ts = 0
     val = Ts == 0 ? im*abs(fval) : exp(im*abs(fval*Ts))
-    return pmeval(numpoly.(R),val) ./ pmeval(denpoly.(R),val)
+    F =  pmeval(numpoly.(R),val) ./ pmeval(denpoly.(R),val)
+    F[(!isfinite).(F)].= complex(Inf,0)
+    return F
 end
 dcgain(R::VecOrMat{<:RationalTransferFunction}) = _eltype(R) <: Complex ? evalfr(R) : real(evalfr(R))
 """

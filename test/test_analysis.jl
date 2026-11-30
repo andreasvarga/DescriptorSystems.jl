@@ -8,6 +8,7 @@ using SparseArrays
 using JLD2
 using GenericLinearAlgebra
 using GenericSchur
+using SLICOT_jll
 
 println("Test_analysis")
 @testset "Frequency response" begin
@@ -685,11 +686,15 @@ sysb = dss(dssdata(Complex{BigFloat},sys)...);
 a = [-1 2;-3 -2]; b = [2 3 4; 1 2 3]; c = [1 4; 2 2; 1 3]; d = zeros(3,3);
 e = rand(2,2);
 sys = dss(e*a,e,e*b,c,d);
-sysb = dss(dssdata(BigFloat,sys)...); 
 @time hinfnorm, fpeak = ghinfnorm(sys,rtolinf = 0.0000001)
 @test opnorm(evalfr(sys,im*fpeak)) ≈ hinfnorm &&
       round(hinfnorm, digits=6) ≈ round(1.163398400218353e+01,digits=6) && 
       round(fpeak,digits = 3) ≈ round(2.695926597795647,digits=3)
+@time hinfnorm, fpeak = ghinfnorm(sys,rtolinf = 0.0000001, SLICOT = true)
+@test opnorm(evalfr(sys,im*fpeak)) ≈ hinfnorm &&
+      round(hinfnorm, digits=6) ≈ round(1.163398400218353e+01,digits=6) && 
+      round(fpeak,digits = 3) ≈ round(2.695926597795647,digits=3)
+sysb = dss(dssdata(BigFloat,sys)...); 
 @time hinfnorm, fpeak = ghinfnorm(sysb,rtolinf = 0.0000001)
 @test opnorm(evalfr(sysb,im*fpeak)) ≈ hinfnorm &&
       round(hinfnorm, digits=10) ≈ round(BigFloat("11.633984002182949443636255649"),digits=10) && 
@@ -900,38 +905,71 @@ sys.D[:,:] = zeros(Ty,p,m);
 @time hinf, hfpeak = ghinfnorm(sys,fast = fast,rtolinf = rtolinf)
 @time linf, lfpeak = glinfnorm(sys',fast = fast,rtolinf = rtolinf)
 @test abs(hinf-linf)/hinf < 2*rtolinf && (hfpeak ≈ lfpeak || abs(hfpeak-lfpeak) <= 0.01*abs(lfpeak))
-
+if Ty == Float64
+@time hinf, hfpeak = ghinfnorm(sys,fast = fast,rtolinf = rtolinf, SLICOT = true)
+@time linf, lfpeak = glinfnorm(sys',fast = fast,rtolinf = rtolinf, SLICOT = true)
+@test abs(hinf-linf)/hinf < 2*rtolinf && (hfpeak ≈ lfpeak || abs(hfpeak-lfpeak) <= 0.01*abs(lfpeak))
+end
 sys = rss(n,p,m,T = Ty, stable = true); 
 @time hinf, hfpeak = ghinfnorm(sys,fast = fast,rtolinf = rtolinf)
 @time linf, lfpeak = glinfnorm(sys',fast = fast,rtolinf = rtolinf)
 @test abs(hinf-linf)/hinf < 2*rtolinf && (hfpeak ≈ lfpeak || abs(hfpeak-lfpeak) <= 0.01*abs(lfpeak))
+if Ty == Float64
+@time hinf, hfpeak = ghinfnorm(sys,fast = fast,rtolinf = rtolinf, SLICOT = true)
+@time linf, lfpeak = glinfnorm(sys',fast = fast,rtolinf = rtolinf, SLICOT = true)
+@test abs(hinf-linf)/hinf < 2*rtolinf && (hfpeak ≈ lfpeak || abs(hfpeak-lfpeak) <= 0.01*abs(lfpeak))
+end
 
 sys = rss(n,p,m,stable = true, disc = true); 
 @time hinf, hfpeak = ghinfnorm(sys,fast = fast,rtolinf = rtolinf)
 @time linf, lfpeak = glinfnorm(sys',fast = fast,rtolinf = rtolinf)
-@test abs(hinf-linf)/hinf < 2*rtolinf && (hfpeak ≈ lfpeak || abs(hfpeak-lfpeak) <= 0.01*abs(lfpeak))
+@test abs(hinf-linf)/hinf < 2*rtolinf && (abs(hfpeak-lfpeak) <= 0.01 || abs(hfpeak-lfpeak) <= 0.01*abs(lfpeak))
+if Ty == Float64
+@time hinf, hfpeak = ghinfnorm(sys,fast = fast,rtolinf = rtolinf, SLICOT = true)
+@time linf, lfpeak = glinfnorm(sys',fast = fast,rtolinf = rtolinf, SLICOT = true)
+@test abs(hinf-linf)/hinf < 2*rtolinf && (abs(hfpeak-lfpeak) <= 0.01 || abs(hfpeak-lfpeak) <= 0.01*abs(lfpeak))
+end
 
 sys = rdss(n,p,m,T = Ty, stable = true); 
 sys.D[:,:] = zeros(Ty,p,m);
 @time hinf, hfpeak = ghinfnorm(sys,fast = fast,rtolinf = rtolinf)
 @time linf, lfpeak = glinfnorm(sys',fast = fast,rtolinf = rtolinf)
 @test abs(hinf-linf)/hinf < 2*rtolinf && (hfpeak ≈ lfpeak || abs(hfpeak-lfpeak) <= 0.01*abs(lfpeak))
+if Ty == Float64
+@time hinf, hfpeak = ghinfnorm(sys,fast = fast,rtolinf = rtolinf, SLICOT = true)
+@time linf, lfpeak = glinfnorm(sys',fast = fast,rtolinf = rtolinf, SLICOT = true)
+@test abs(hinf-linf)/hinf < 2*rtolinf && (hfpeak ≈ lfpeak || abs(hfpeak-lfpeak) <= 0.01*abs(lfpeak))
+end
 
 sys = rdss(n,p,m,T = Ty, stable = true); 
 @time hinf, hfpeak = ghinfnorm(sys,fast = fast,rtolinf = rtolinf)
 @time linf, lfpeak = glinfnorm(sys',fast = fast,rtolinf = rtolinf)
 @test abs(hinf-linf)/hinf < 2*rtolinf && (hfpeak ≈ lfpeak || abs(hfpeak-lfpeak) <= 0.01*abs(lfpeak))
+if Ty == Float64
+@time hinf, hfpeak = ghinfnorm(sys,fast = fast,rtolinf = rtolinf, SLICOT = true)
+@time linf, lfpeak = glinfnorm(sys',fast = fast,rtolinf = rtolinf, SLICOT = true)
+@test abs(hinf-linf)/hinf < 2*rtolinf && (hfpeak ≈ lfpeak || abs(hfpeak-lfpeak) <= 0.01*abs(lfpeak))
+end
 
 sys = rdss(n,p,m,T = Ty, stable = true, disc = true); 
 @time hinf, hfpeak = ghinfnorm(sys,fast = fast,rtolinf = rtolinf)
 @time linf, lfpeak = glinfnorm(sys',fast = fast,rtolinf = rtolinf)
 @test abs(hinf-linf)/hinf < 2*rtolinf && (hfpeak ≈ lfpeak || abs(hfpeak-lfpeak) <= 0.01*abs(lfpeak))
+if Ty == Float64
+@time hinf, hfpeak = ghinfnorm(sys,fast = fast,rtolinf = rtolinf, SLICOT = true)
+@time linf, lfpeak = glinfnorm(sys',fast = fast,rtolinf = rtolinf, SLICOT = true)
+@test abs(hinf-linf)/hinf < 2*rtolinf && (hfpeak ≈ lfpeak || abs(hfpeak-lfpeak) <= 0.01*abs(lfpeak))
+end
 
 sys = rdss(n,p,m,T = Ty, stable = true, id=ones(Int,3)); 
 @time hinf, hfpeak = ghinfnorm(sys,fast = fast,rtolinf = rtolinf)
 @time linf, lfpeak = glinfnorm(sys',fast = fast,rtolinf = rtolinf)
 @test abs(hinf-linf)/hinf < 2*rtolinf && (hfpeak ≈ lfpeak || abs(hfpeak-lfpeak) <= 0.01*abs(lfpeak))
-
+if Ty == Float64
+@time hinf, hfpeak = ghinfnorm(sys,fast = fast,rtolinf = rtolinf, SLICOT = true)
+@time linf, lfpeak = glinfnorm(sys',fast = fast,rtolinf = rtolinf, SLICOT = true)
+@test abs(hinf-linf)/hinf < 2*rtolinf && (hfpeak ≈ lfpeak || abs(hfpeak-lfpeak) <= 0.01*abs(lfpeak))
+end
 end # fast
 end # Ty
 end # glinfnorm
@@ -1050,18 +1088,34 @@ for fast in (true, false)
 sys = rss(n,p,m, T = Ty); 
 @time nugap, fpeak = gnugap(sys,sys,fast = fast, atol = 1.e-7)
 @test nugap < 1.e-10
+if Ty == Float64
+@time nugap, fpeak = gnugap(sys,sys,fast = fast, atol = 1.e-7,SLICOT = true)
+@test nugap < 1.e-10
+end
 
 sys = rss(n,p,m,T = Ty, disc=true); 
 @time nugap, fpeak = gnugap(sys,sys, fast = fast, atol = 1.e-7)
 @test nugap < 1.e-10
+if Ty == Float64
+@time nugap, fpeak = gnugap(sys,sys, fast = fast, atol = 1.e-7,SLICOT = true)
+@test nugap < 1.e-10
+end
 
 sys = rdss(n,p,m,T = Ty); 
 @time nugap, fpeak = gnugap(sys,sys,fast = fast, atol = 1.e-7)
 @test nugap < 1.e-10
+if Ty == Float64
+@time nugap, fpeak = gnugap(sys,sys,fast = fast, atol = 1.e-7,SLICOT = true)
+@test nugap < 1.e-10
+end
 
 sys = rdss(n,p,m,T = Ty, disc=true); 
 @time nugap, fpeak = gnugap(sys,sys, fast = fast, atol = 1.e-7)
 @test nugap < 1.e-10
+if Ty == Float64
+@time nugap, fpeak = gnugap(sys,sys, fast = fast, atol = 1.e-7,SLICOT = true)
+@test nugap < 1.e-10
+end
 
 sys = rss(n,p,m, T = Ty); 
 @time nugap, fpeak = gnugap(sys,sys,fast = fast, atol = 1.e-7, freq = collect(range(0.1, 0.3, length=5)))

@@ -143,7 +143,7 @@ function c2d(sysc::DescriptorStateSpace{T}, Ts::Real, meth::String = "zoh"; simp
           isnothing(Mx) && (state_mapping = false)
           state_mapping && norm(Mx*xt0+Mu*u0-x0,Inf) >= eps(norm(x0,Inf)*100) && (@warn "Inconsistent initial state")
           x0 = copy(xt0)
-          A, _, B, C, D = dssdata(syscr)
+          A, _, B, C, D = dssdata(T1,syscr)
           n, m = size(B) 
          # if rcond(sysc.E) >= n*eps(float(real(T1)))
          #     # E invertible
@@ -211,6 +211,38 @@ function c2d(sysc::DescriptorStateSpace{T}, Ts::Real, meth::String = "zoh"; simp
     end                        
     # end C2D
 end
+# function Base.exp(A::AbstractMatrix{T}) where {T} 
+#    error(" exp not available for $T type data")
+#    Tw = T <: Complex ? ComplexF64 : Float64
+#    return T.(exp(Tw.(A)))
+# end
+# function LinearAlgebra.exp!(A::AbstractMatrix{T}) where {T}
+#     if T <: LinearAlgebra.BlasFloat
+#         # Call the existing LinearAlgebra implementation for BlasFloat matrices
+#         #return invoke(exp, Tuple{AbstractMatrix}, A)
+#         return invoke(exp!, Tuple{AbstractArray{T, 2}} where {T}, A)    
+#     else
+#         return exponential!(A)
+#         #error(" exp not available for $T type data")
+#     end
+#     return #_matrix_exp_non_blas(A)
+# end
+# function _exp_non_blas!(A::AbstractMatrix{T}) where {T}
+#     if isdefined(Main, :ExponentialUtilities)
+#         mod = getfield(Main, :ExponentialUtilities)
+#         @show mod
+#         return Base.invokelatest(getfield(mod, :exponential!), A)
+#     end
+#     throw(MethodError(LinearAlgebra.exp!, (A,)))
+# end
+
+# function LinearAlgebra.exp!(A::AbstractMatrix{T}) where {T}
+#     if T <: LinearAlgebra.BlasFloat
+#         return invoke(exp!, Tuple{AbstractMatrix}, A)
+#     end
+#     return _exp_non_blas!(A)
+# end
+
 """
     c2d(sysc::SparseDescriptorStateSpace, Ts; x0, u0, prewarp_freq = freq, 
                state_mapping = false) -> (sysd, xd0, Mx, Mu)

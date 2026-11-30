@@ -815,8 +815,14 @@ function gl2norm(sys::DescriptorStateSpace{T}; h2norm::Bool = false, fast::Bool 
 
     # end GL2NORM
 end
+# Hook extended by DescriptorSystemsSLICOTExt when SLICOT_jll is loaded
+_has_slicot() = Base.get_extension(@__MODULE__, :DescriptorSystemsSLICOTExt) !== nothing
+
+function _ghinfnorm_ab13hd!(args...; kwargs...)
+    return nothing
+end
 """
-    ghinfnorm(sys, rtolinf = 0.001, fast = true, offset = sqrt(ϵ), atol = 0, atol1 = atol, atol2 = atol, rtol = n*ϵ) -> (hinfnorm, fpeak)
+    ghinfnorm(sys, rtolinf = 0.001, fast = true, offset = sqrt(ϵ), atol = 0, atol1 = atol, atol2 = atol, rtol = n*ϵ, SLICOT = true) -> (hinfnorm, fpeak)
 
 Compute for a descriptor system `sys = (A-λE,B,C,D)` with the transfer function  matrix `G(λ)` 
 the `H∞` norm `hinfnorm` (i.e.,  the peak gain of `G(λ)`) and 
@@ -839,7 +845,15 @@ For a discrete-time system or for a system with invertible `E`, a reduced order 
 uncontrollable and unobservable finite eigenvalues of the pencil `A-λE`.
 The rank determinations in the performed reductions
 are based on rank revealing QR-decompositions with column pivoting 
-if `fast = true` or the more reliable SVD-decompositions if `fast = false`.   
+if `fast = true` or the more reliable SVD-decompositions if `fast = false`.  
+
+By default, for all data types the algorithm of [1], extended to descriptor systems, is employed.
+For `Float64` data, if the keyword argument `SLICOT = true`, the SLICOT library based implementation [2] 
+of an extended algorithm of [1] is used. For this, before the first function call, the SLICOT library must be loaded with `using SLICOT_jll`.
+A prescaling of the system is automatically performed for poorly scaled models or 
+by setting  `prescale = true`. 
+See subroutine [AB13HD.f](https://github.com/SLICOT/SLICOT-Reference/blob/main/src/AB13HD.f) for more details. 
+ 
 
 The keyword arguments `atol1`, `atol2`, and `rtol`, specify, respectively, the absolute tolerance for the 
 nonzero elements of matrices `A`, `B`, `C`, `D`, the absolute tolerance for the nonzero elements of `E`,  
@@ -847,11 +861,21 @@ and the relative tolerance for the nonzero elements of `A`, `B`, `C`, `D` and `E
 The default relative tolerance is `n*ϵ`, where `ϵ` is the working machine epsilon  
 and `n` is the order of the system `sys`. 
 The keyword argument `atol` can be used to simultaneously set `atol1 = atol` and `atol2 = atol`. 
+
+_References_
+
+[1] Bruinsma, N.A. and Steinbuch, M. 
+    A fast algorithm to compute the H-infinity-norm of a transfer function matrix.
+    Systems & Control Letters, vol. 14, pp. 287-293, 1990.
+
+[2] Benner, P., Sima, V. and Voigt, M.
+    L-infinity-norm computation for continuous-time descriptor systems using structured matrix pencils.
+    IEEE Trans. Auto. Contr., AC-57, pp.233-238, 2012.
 """   
 function ghinfnorm(sys::DescriptorStateSpace{T}; rtolinf::Real = float(real(T))(0.001), fast::Bool = true, offset::Real = sqrt(eps(float(real(T)))), 
                    atol::Real = zero(float(real(T))), atol1::Real = atol, atol2::Real = atol,  
-                   rtol::Real = (size(sys.A,1)*eps(real(float(one(T)))))*iszero(min(atol1,atol2)))  where T 
-   return glinfnorm(sys; hinfnorm = true, rtolinf = rtolinf, fast = fast, offset = offset, atol1 = atol1, atol2 = atol2, rtol = rtol)
+                   rtol::Real = (size(sys.A,1)*eps(real(float(one(T)))))*iszero(min(atol1,atol2)), prescale = gbalqual(sys) > 10000, SLICOT::Bool = false)  where T 
+   return glinfnorm(sys; hinfnorm = true, rtolinf, fast, offset, atol1, atol2, rtol, prescale, SLICOT)
 end
 """
     glinfnorm(sys, hinfnorm = false, rtolinf = 0.001, fast = true, offset = sqrt(ϵ), atol = 0, atol1 = atol, atol2 = atol, rtol = n*ϵ) -> (linfnorm, fpeak)
@@ -888,22 +912,48 @@ The rank determinations in the performed reductions
 are based on rank revealing QR-decompositions with column pivoting 
 if `fast = true` or the more reliable SVD-decompositions if `fast = false`.   
 
+By default, for all data types the algorithm of [1], extended to descriptor systems, is employed.
+For `Float64` data, if the keyword argument `SLICOT = true`, the SLICOT library based implementation [2] 
+of an extended algorithm of [1] is used. For this, before the first function call, the SLICOT library must be loaded with `using SLICOT_jll`.
+A prescaling of the system is automatically performed for poorly scaled models or 
+by setting  `prescale = true`. 
+See subroutine [AB13HD.f](https://github.com/SLICOT/SLICOT-Reference/blob/main/src/AB13HD.f) for more details. 
+      
 The keyword arguments `atol1`, `atol2`, and `rtol`, specify, respectively, the absolute tolerance for the 
 nonzero elements of matrices `A`, `B`, `C`, `D`, the absolute tolerance for the nonzero elements of `E`,  
 and the relative tolerance for the nonzero elements of `A`, `B`, `C`, `D` and `E`. 
 The default relative tolerance is `n*ϵ`, where `ϵ` is the working machine epsilon  
 and `n` is the order of the system `sys`. 
 The keyword argument `atol` can be used to simultaneously set `atol1 = atol` and `atol2 = atol`. 
+
+_References_
+
+[1] Bruinsma, N.A. and Steinbuch, M. 
+    A fast algorithm to compute the H-infinity-norm of a transfer function matrix.
+    Systems & Control Letters, vol. 14, pp. 287-293, 1990.
+
+[2] Benner, P., Sima, V. and Voigt, M.
+    L-infinity-norm computation for continuous-time descriptor systems using structured matrix pencils.
+    IEEE Trans. Auto. Contr., AC-57, pp.233-238, 2012.
 """   
 function glinfnorm(sys::DescriptorStateSpace{T}; hinfnorm::Bool = false, rtolinf::Real = float(real(T))(0.001), fast::Bool = true, 
                    offset::Real = sqrt(eps(float(real(T)))), atol::Real = zero(float(real(T))), atol1::Real = atol, atol2::Real = atol,  
-                   rtol::Real = sys.nx*eps(real(float(one(T))))*iszero(min(atol1,atol2)))  where T 
+                   rtol::Real = sys.nx*eps(real(float(one(T))))*iszero(min(atol1,atol2)), prescale = gbalqual(sys) > 10000, SLICOT::Bool = false)  where T 
     
+    if SLICOT
+        if !_has_slicot()
+            error("SLICOT = true requires SLICOT_jll to be loaded. Run `using SLICOT_jll` first.")
+        end
+        res = _ghinfnorm_ab13hd!(sys; hinfnorm, rtolinf, fast, offset, atol, atol1, atol2, rtol, prescale)
+        if res !== nothing 
+           return res
+        else
+           @warn "SLICOT = true not applicable for $(eltype(sys)) data type: using appropriate fall back) "
+        end
+    end
+
     T1 = T <: BlasFloat ? T : promote_type(Float64,T) 
     ZERO = real(T1)(0)
-
-    # detect zero case
-    # iszero(sys, atol1 = atol1, atol2 = atol2, rtol = rtol) && (return ZERO, ZERO)
 
     # quick exit for zero dimensions  
     (sys.nu == 0 || sys.ny == 0) && (return ZERO, ZERO)
@@ -1241,6 +1291,9 @@ which perform rank decisions based on rank
 revealing QR-decompositions with column pivoting 
 if `fast = true` or the more reliable SVD-decompositions if `fast = false`.
 
+If `SLICOT = true`, the H∞-norm computation is performed for `Float64` data using 
+a SLICOT library based wrapper to function `AB13HD` (see [`glinfnorm`](@ref) ).    
+
 The keyword arguments `atol1`, `atol2` and `rtol`, specify, respectively, 
 the absolute tolerance for the nonzero elements of `A1`, `A2`, `B1`, `B2`, `C1`, `C2`, `D1` and `D2`,
 the absolute tolerance for the nonzero elements of `E1` and `E2`,   
@@ -1266,7 +1319,7 @@ _References:_
 function gnugap(sys1::DescriptorStateSpace{T1},sys2::DescriptorStateSpace{T2}; freq::Union{AbstractVector{<:Real},Real,Missing} = missing,
          fast::Bool = true, offset::Real = sqrt(eps(float(real(T1)))), rtolinf::Real = float(real(T1))(0.00001), 
          atol::Real = zero(real(T1)), atol1::Real = atol, atol2::Real = atol,  
-         rtol::Real = max(sys1.nx,sys2.nx)*eps(real(float(one(T1))))*iszero(min(atol1,atol2)))  where {T1,T2} 
+         rtol::Real = max(sys1.nx,sys2.nx)*eps(real(float(one(T1))))*iszero(min(atol1,atol2)), SLICOT = false)  where {T1,T2} 
    T = promote_type(T1,T2)
    T <: BlasFloat || (T = promote_type(T,Float64))  
    ONE = one(real(T))
@@ -1310,8 +1363,8 @@ function gnugap(sys1::DescriptorStateSpace{T1},sys2::DescriptorStateSpace{T2}; f
    syst = L1*[zeros(T,m,p) -I; I zeros(T,p,m)]*R2
    if ismissing(freq)
       # compute the ν-gap using the definition of Vinnicombe
-      nugapdist, fpeak = ghinfnorm(syst; rtolinf = rtolinf, fast = fast, offset = offset, 
-                                  atol1 = atol1, atol2 = atol2, rtol = rtol) 
+      nugapdist, fpeak = ghinfnorm(syst; rtolinf, fast, offset, 
+                                  atol1, atol2, rtol, SLICOT) 
    else 
       H = freqresp(syst,freq); nugapdist = zeros(nf)
       tmax = opnorm(H[:,:,1]); fpeak = freq[1]

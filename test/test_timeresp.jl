@@ -4,6 +4,9 @@ using DescriptorSystems
 using LinearAlgebra
 using Polynomials
 using Test
+using GenericLinearAlgebra
+using GenericSchur
+using ExponentialUtilities
 
 println("Test_timeresp")
 
@@ -20,10 +23,27 @@ sysc = dss(a,b,c,d);
 @time y2, tout2, x2 = timeresp(sysc, ones(11,2), tout, x0; state_history = true, interpolation = "foh")
 @test norm(y-y2,Inf) < 1.e-7 && norm(x-x2,Inf) < 1.e-7
 
+a = BigFloat[-4 -2;1 0]; b = [2 1;0 1]; c = [0.5 1]; d = [0 1]; x0 = [1,2]; u0 = [1, 1]; Ts = 1;
+syscb = dss(a,b,c,d);
+@time sysdb, xdb0, = c2d(syscb, Ts; x0, u0); 
+@time yb, toutb, xb = timeresp(sysdb, ones(BigFloat,11,2), Int[], xdb0; state_history = true);
+
+@time y1b, tout1b, x1b = timeresp(syscb, ones(BigFloat,11,2), tout, x0; state_history = true, interpolation = "zoh")
+@test norm(yb-y1b,Inf) < 1.e-70 && norm(xb-x1b,Inf) < 1.e-70
+
+@time y2b, tout2b, x2b = timeresp(syscb, ones(BigFloat,11,2), tout, x0; state_history = true, interpolation = "foh")
+@test norm(yb-y2b,Inf) < 1.e-70 && norm(xb-x2b,Inf) < 1.e-70
+
+
 ed = rand(2,2);
 sysdd = dss(ed*sysd.A,ed,ed*sysd.B,sysd.C,sysd.D,Ts=sysd.Ts)
 @time y3, tout3, x3 = timeresp(sysdd, ones(11,2), Int[], xd0; state_history = true)
 @test norm(y-y3,Inf) < 1.e-7 && norm(x-x3,Inf) < 1.e-7
+
+sysddb = dss(ed*sysdb.A,ed,ed*sysdb.B,sysdb.C,sysdb.D,Ts=sysd.Ts)
+@time y3b, tout3b, x3b = timeresp(sysddb, ones(11,2), Int[], xd0; state_history = true)
+@test norm(yb-y3b,Inf) < 1.e-70 && norm(xb-x3b,Inf) < 1.e-70
+
 
 u = rand(11,2);
 @time sysd, xd0, Mx, Mu = c2d(sysc, Ts, "foh"; x0, u0 = u[1,:], state_mapping = true); 
@@ -150,6 +170,14 @@ sysc = dss(a,b,c,d);
 
 @time y1, tout1, x1 = stepresp(sysc, 10; x0 = xd0, timesteps = 10, ustep = u0, state_history = true)
 @test norm(y-y1,Inf) < 1.e-7 && norm(x-x1,Inf) < 1.e-7
+
+syscb = dss(BigFloat.(a),b,c,d);
+@time sysdb, xd0b, = c2d(syscb, Ts; x0, u0); 
+@time yb, toutb, xb = stepresp(sysdb, 10; x0 = xd0, ustep = u0, state_history = true);
+
+@time y1b, tout1b, x1b = stepresp(syscb, 10; x0 = xd0b, timesteps = 10, ustep = u0, state_history = true)
+@test norm(yb-y1b,Inf) < 1.e-70 && norm(xb-x1b,Inf) < 1.e-70
+
 
 p, m = size(sysc); n = length(x0)
 ns = length(tout)

@@ -8,6 +8,7 @@ using SparseArrays
 using JLD2
 using GenericLinearAlgebra
 using GenericSchur
+using ExponentialUtilities
 
 
 println("Test_conversions")
@@ -180,6 +181,31 @@ syst = gbilin(sysc,rtfbilin("Tustin"; Ts = 1, prewarp_freq=1)[1])[1]
       evalfr(sysc,fval=1) ≈ evalfr(sysd1,fval=1) && evalfr(sysc,fval=1) ≈ evalfr(sysd2,fval=1)  && 
       x0 ≈ [Mx1 Mu1]*[xd1;u0] && x0 ≈ [Mx2 Mu2]*[xd2;u0]
 
+# extended precision test      
+a = BigFloat[-4 -2;1 0]; b = [2;0]; c = [0.5 1]; d = [0]; x0 = [1,2]; u0 = [1];
+sysc = dss(a,b,c,d);
+@time sysd, xd0, Mx, Mu = c2d(sysc,1; x0 = [1,2], u0 = [1], state_mapping = true); 
+EAt = exp(a); 
+@test dcgain(sysd) ≈ dcgain(sysc) && sort(gpole(sysd)) ≈ sort(exp.(gpole(sysc))) && 
+      sysd.A ≈ EAt && sysd.B ≈ a\(EAt-I)*b && x0 ≈ Mx*xd0+Mu*u0
+@time sysd_foh, xd0, Mx, Mu = c2d(sysc,1,"foh"; x0, u0, state_mapping = true); 
+@test dcgain(sysd_foh) ≈ dcgain(sysc) && x0 ≈ Mx*xd0+Mu*u0
+@time sysd_imp, xd0, Mx, Mu = c2d(sysc,1,"impulse"; x0, u0, state_mapping = true); 
+@test sort(gpole(sysd_imp)) ≈ sort(exp.(gpole(sysc))) && x0 ≈ Mx*xd0+Mu*u0
+@time sysd1, xd1, Mx1, Mu1 = c2d(sysc,1,"tustin"; x0, u0, standard = true, state_mapping = true)
+@time sysd2, xd2, Mx2, Mu2 = c2d(sysc,1,"tustin"; x0, u0, standard = false, state_mapping = true)
+syst = gbilin(sysc,rtfbilin("Tustin"; Ts = 1)[1])[1] 
+@test iszero(sysd1 - sysd2, atol=1.e-7) && iszero(sysd1-syst, atol=1.e-7) &&
+      xd1-xd2 ≈ (sysd2.E-I)*x0 && x0 ≈ [Mx1 Mu1]*[xd1;u0] && x0 ≈ [Mx2 Mu2]*[xd2;u0]
+
+@time sysd1, xd1, Mx1, Mu1 = c2d(sysc,1,"tustin"; prewarp_freq=1, x0, u0, standard = true, state_mapping = true)
+@time sysd2, xd2, Mx2, Mu2 = c2d(sysc,1,"tustin"; prewarp_freq=1, x0, u0, standard = false, state_mapping = true)
+syst = gbilin(sysc,rtfbilin("Tustin"; Ts = 1, prewarp_freq=1)[1])[1] 
+@test gnrank(sysd1 - sysd2, atol=1.e-7) == 0 && iszero(sysd1-syst, atol=1.e-7) && xd1-xd2 ≈ (sysd2.E-I)*x0 &&
+      norm(evalfr(sysc,fval=1) - evalfr(sysd1,fval=1)) < 1.e-10 && 
+      norm(evalfr(sysc,fval=1) - evalfr(sysd2,fval=1)) < 1.e-10  && 
+      x0 ≈ [Mx1 Mu1]*[xd1;u0] && x0 ≈ [Mx2 Mu2]*[xd2;u0]
+      
 
 @test_throws ErrorException c2d(sysc,1,"Euler")
 
@@ -307,6 +333,17 @@ rd5 = k1*(z-z1);
 s = rtf('s'); 
 Gc = [s^2 s/(s+1); 0 1/s]
 @time Gd = c2d(Gc, 1, "matched");
+@test [exp.(v) for v in gzero.(Gc)] ≈ gzero.(Gd) &&
+       [exp.(v) for v in gpole.(Gc)] ≈ gpole.(Gd) &&
+       dcgain(Gd) ≈ dcgain(Gc)
+
+s = rtf(BigFloat,'s'); 
+Gc = [s^2 s/(s+1); 0 1/s]
+@time Gd = c2d(Gc, 1, "matched");
+atol = 100*sqrt(eps(BigFloat));
+@test isapprox([exp.(v) for v in gzero.(Gc)], gzero.(Gd); atol) &&
+      isapprox([exp.(v) for v in gpole.(Gc)], gpole.(Gd); atol) &&
+       dcgain(Gd) ≈ dcgain(Gc)
 
 end 
 
@@ -318,10 +355,19 @@ P = [λ^2 λ; λ 1]
 @test all(P .≈ dss2pm(dss(P)))    
 @test all(P .≈ dss2rm(dss(P)))  
 
+λ = Polynomial(BigFloat[0,1],:s)
+P = [λ^2 λ; λ 1]
+@test all(P .≈ dss2pm(dss(P)))    
+@test all(P .≈ dss2rm(dss(P)))  
+
 z = rtf('z')
 @test_throws ErrorException dss2pm(dss(z+1/z))
 
 s = Polynomial([0, 1],:s);
+R = rtf.([s^2+3*s+3 1; -1 2*s^2+7*s+4] .// [(s+1)^2 s+2; (s+1)^3 (s+1)*(s+2)]);
+@test all(R .≈ dss2rm(dss(R))) 
+
+s = Polynomial(BigFloat[0, 1],:s);
 R = rtf.([s^2+3*s+3 1; -1 2*s^2+7*s+4] .// [(s+1)^2 s+2; (s+1)^3 (s+1)*(s+2)]);
 @test all(R .≈ dss2rm(dss(R))) 
 

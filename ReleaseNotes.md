@@ -1,5 +1,19 @@
 # Release Notes
 
+## Version 1.5.3
+
+1. Including SLICOT_jll as weak dependency and implementing SLICOT-based functions for 
+H/L-infinity norm and ν-gap computations 
+
+2. Including ExponentialUtilities as weak dependency to compute matrix exponential 
+with extended precision  
+
+3. Generic versions of functions for:
+- system conversions
+- time response
+
+4. Several minor enhancements  
+
 ## Version 1.5.2
 
 Generic versions of functions for:
@@ -7,7 +21,6 @@ Generic versions of functions for:
 - coprime factorizationa with inner denominatoras
 - range and nullspace
 - covers 
-- system conversions
 - generalized inverses
 - additive decompositions
 - spectral and inner-outer factorizations
