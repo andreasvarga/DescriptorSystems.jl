@@ -718,7 +718,7 @@ function gnehari(sys::DescriptorStateSpace{T}, γ::Union{Real,Missing} = missing
    end
    # compute a balanced minimal realization of antistable part and the
    # Hankel singular values
-   sysr, hs = gbalmr(dss(-a,e,-b,c,d), balance = true, atolhsv = s2eps, atol1 = atol1, atol2 = atol2, rtol = rtol, fast = fast)
+   sysr, hs = gbalmr(dss(-a,e,-b,c,d), balance = true, atolhsv = abs(s2eps), atol1 = atol1, atol2 = atol2, rtol = rtol, fast = fast)
    a, e, b, c, d = dssdata(sysr)
 
    na = size(a,1) 
