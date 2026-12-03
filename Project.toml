@@ -1,6 +1,6 @@
 name = "DescriptorSystems"
 uuid = "a81e2ce2-54d1-11eb-2c75-db236b00f339"
-version = "1.5.3"
+version = "1.6.0"
 authors = ["Andreas Varga <varga.andreas@gmail.com>"]
 
 [deps]

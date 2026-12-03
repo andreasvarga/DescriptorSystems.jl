@@ -1,5 +1,9 @@
 # Release Notes
 
+## Version 1.6.0
+
+Fully generic version for dense matrix data. Last extension  is a generic version of coprime factorization functions. 
+
 ## Version 1.5.3
 
 1. Including SLICOT_jll as weak dependency and implementing SLICOT-based functions for 

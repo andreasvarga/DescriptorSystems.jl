@@ -43,11 +43,9 @@ or in the discrete-time form
 
 where `x(t)`, `u(t)` and `y(t)` are the system state vector, system input vector and system output vector, respectively, and `t` is the continuous or discrete time variable.  
 
-This collection also allows the operation on and manipulation of rational and polynomial matrices via their
-descriptor system realizations.
+This collection also allows the operation on and manipulation of rational and polynomial matrices via their descriptor system realizations.
 
-The functionality of many of the implemented functions parallel or even extend the functionality of the
-Control System Toolbox of MATLAB and is similar to that of the [`DSTOOLS`](https://github.com/andreasvarga/DescriptorSystemTools) collection of tools. The underlying computational functions are based on the
+The functionality of many of the implemented functions parallel or even extend the functionality of the Control System Toolbox of MATLAB and is similar to that of the [`DSTOOLS`](https://github.com/andreasvarga/DescriptorSystemTools) collection of tools. The underlying computational functions are based on the
 [`MatrixPencils.jl`](https://github.com/andreasvarga/MatrixPencils.jl) and
 [`MatrixEquations.jl`](https://github.com/andreasvarga/MatrixEquations.jl) packages.
 
@@ -57,7 +55,7 @@ Many of the functions implement the computational procedures described in Chapte
 
 This book provides additional information on the mathematical background on rational matrices and descriptor systems, and gives detailed descriptions of most of the underlying procedures.
 
-The current version of the package includes the following categories of functions:
+The current version of the package is generic covering dense matrix models over both standard `BlasFloat` data as well as various extended precision such as `BigFloat`, `MultiFloats`, etc.The following categories of functions are included:
 
 * Building descriptor system state-space models
 
@@ -80,6 +78,8 @@ The current version of the package includes the following categories of function
 * Solution of model-matching problems
 
 * Time response computation
+
+Several functions also support operations with sparse system models. 
 
 ## Future plans
 

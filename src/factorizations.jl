@@ -777,7 +777,14 @@ function grcf(sys::DescriptorStateSpace{T};
       # where Ag has eigenvalues within the stability degree region
       # and Ab has eigenvalues outside the stability degree region.
     
-      _, Z, α = LAPACK.gees!('V', At)
+      #_, Z, α = LAPACK.gees!('V', At)
+      if T <: BlasFloat  
+         _, Z, α = LAPACK.gees!('V', At)
+      else
+         SF = schur!(At)
+         Z = SF.Z
+         α = SF.values
+      end
 
       if disc
          select = Int.(abs.(α) .<= smarg)
@@ -787,8 +794,17 @@ function grcf(sys::DescriptorStateSpace{T};
       nsinf = 0; nb = length(select[select .== 0]); ng = n-nb; nb = n-ng; nbi = 0;
       nb == 0 && (Bt = Z'*Bt; return dss(At,I,Bt,CN*Z,DN,Ts=sys.Ts), mindeg ? dss(DM,Ts = sys.Ts) : dss(At,I,Bt,zeros(T1,m,n),DM,Ts=sys.Ts)  )      
    
-       _, _, α = LAPACK.trsen!(select, At, Z) 
-       Bt = Z'*Bt; CN = CN*Z 
+      # _, _, α = LAPACK.trsen!(select, At, Z) 
+      if T <: BlasFloat  
+         _, _, α = LAPACK.trsen!(select, At, Z) 
+      else   
+         select = Bool.(select)
+         ordschur!(SF,select)
+         At = view(SF.T,:,:)
+         Z = SF.Z
+         α = SF.values
+      end
+      Bt = Z'*Bt; CN = CN*Z 
    else
       # reduce the pair (A,E) to the specially ordered generalized real Schur
       # form (At,Et) = (Q'*A*Z,Q'*E*Z), with
@@ -812,6 +828,16 @@ function grcf(sys::DescriptorStateSpace{T};
       Bt = Q'*Bt; CN = CN*Z; 
       (nbf+nsinf == 0 || (nbf+nbi == 0 && !mininf)) && (return dss(At,Et,Bt,CN,DN,Ts=sys.Ts), mindeg ? dss(DM,Ts = sys.Ts) : dss(At,Et,Bt,zeros(T1,m,n),DM,Ts=sys.Ts) )
       nb = nbf+nbi
+      if !(T1 <: BlasFloat)
+         ind = nsinf+1:nsinf+ng+nbf
+         _, α1, β1 = ordeigvals(view(At,ind,ind),view(Et,ind,ind))
+         (α, β) = ([ones(complex(T1),nsinf); α1; ones(complex(T1),nbi)],
+                   [zeros(T1,nsinf); β1; ones(T1,nbi)])
+         #FS = GeneralizedSchur(At, Et, [ones(T1,nsinf); α], [zeros(T1,nsinf); β], Q, Z)
+         FS = GeneralizedSchur(At, Et, α, β, Q, Z)
+         At = view(FS.S,:,:)
+         Et = view(FS.T,:,:)
+      end
    end
    #return dss(At,Et,Bt,CN,DN,Ts=sys.Ts), dss(DM,Ts = sys.Ts)
    # initialization of the recursive factorization CN, DN and DM already initialized
@@ -852,7 +878,16 @@ function grcf(sys::DescriptorStateSpace{T};
             i2 = n-nb+1:n; i1 = 1:n-nb;
             if nb > 1
                Q3 = Matrix{T1}(I,nb,nb); Z3 = Matrix{T1}(I,nb,nb)
-               MatrixPencils.tgexc!(true, true, nb, 1, view(At,i2,i2), view(Et,i2,i2), Q3, Z3) 
+               if T1 <: BlasFloat
+                  MatrixPencils.tgexc!(true, true, nb, 1, view(At,i2,i2), view(Et,i2,i2), Q3, Z3) 
+               else
+                  FSb = GeneralizedSchur(At[i2,i2], Et[i2,i2],[α[1:nb-1]; At[nb,nb]],[β[1:nb-1]; Et[nb,nb]], Q3, Z3)
+                  selectw = [falses(nb-1); true]
+                  ordschur!(FSb,selectw)
+                  copyto!(view(At,i2,i2),FSb.S)
+                  copyto!(view(Et,i2,i2),FSb.T)
+                  Q3 = FSb.Q; Z3 = FSb.Z
+               end
                At[i1,i2] = view(At,i1,i2)*Z3; Et[i1,i2] = view(Et,i1,i2)*Z3;
                Bt[i2,:] = Q3'*view(Bt,i2,:); 
                CN[:,i2] = view(CN,:,i2)*Z3; CM[:,i2] = view(CM,:,i2)*Z3;
@@ -889,24 +924,56 @@ function grcf(sys::DescriptorStateSpace{T};
                         if standsys
                            Z3 = Matrix{T1}(I,3,3)
                            ac = view(At,i3,i3)
-                           if nb > 2 && At[n-1,n-2] != ZERO
-                              # interchange last two blocks
-                              LAPACK.trexc!('V', 3, 1, view(At,i2,i2), Z3) 
-                              evb = ordeigvals(ac)
+                           if T1 <: BlasFloat
+                              if nb > 2 && At[n-1,n-2] != ZERO
+                                 # interchange last two blocks
+                                 LAPACK.trexc!('V', 3, 1, view(At,i2,i2), Z3) 
+                                 evb = ordeigvals(ac)
+                              else
+                                 evb = disc ? maximum(abs.(ordeigvals(ac))) : maximum(real(ordeigvals(ac)))
+                              end
                            else
-                              evb = disc ? maximum(abs.(ordeigvals(ac))) : maximum(real(ordeigvals(ac)))
+                              if nb > 2 && At[n-1,n-2] != ZERO
+                                 # interchange last two blocks
+                                 FSb = Schur(At[i2,i2], Z3, α[i2])
+                                 selectw = [falses(2); true]
+                                 ordschur!(FSb,selectw)
+                                 copyto!(view(At,i2,i2),FSb.T)
+                                 Z3 = FSb.Z
+                                 α[i2] = FSb.values
+                                 evb = ordeigvals(ac)
+                              else
+                                 evb = disc ? maximum(abs.(ordeigvals(ac))) : maximum(real(ordeigvals(ac)))
+                              end
                            end
                            At[i1,i2] = view(At,i1,i2)*Z3; Bt[i2,:] = Z3'*view(Bt,i2,:); 
                            CN[:,i2] = view(CN,:,i2)*Z3; CM[:,i2] = view(CM,:,i2)*Z3;
                         else
                            Q3 = Matrix{T1}(I,3,3); Z3 = Matrix{T1}(I,3,3)
                            ac = view(At,i3,i3); ec = view(Et,i3,i3); 
-                           if nb > 2 && At[n-1,n-2] != ZERO
-                              # interchange last two blocks
-                              MatrixPencils.tgexc!(true, true, 3, 1, view(At,i2,i2), view(Et,i2,i2), Q3, Z3) 
-                              evb = ordeigvals(ac,ec)[1]
+                           if T1 <: BlasFloat
+                              if nb > 2 && At[n-1,n-2] != ZERO
+                                 # interchange last two blocks
+                                 MatrixPencils.tgexc!(true, true, 3, 1, view(At,i2,i2), view(Et,i2,i2), Q3, Z3) 
+                                 evb = ordeigvals(ac,ec)[1]
+                              else
+                                 evb = disc ? maximum(abs.(ordeigvals(ac,ec)[1])) : maximum(real(ordeigvals(ac,ec)[1]))
+                              end
                            else
-                              evb = disc ? maximum(abs.(ordeigvals(ac,ec)[1])) : maximum(real(ordeigvals(ac,ec)[1]))
+                              if nb > 2 && At[n-1,n-2] != ZERO
+                                 # interchange last two blocks
+                                 FSb = GeneralizedSchur(At[i2,i2], Et[i2,i2],α[i2],β[i2],Q3,Z3)
+                                 selectw = [falses(2); true]
+                                 ordschur!(FSb,selectw)
+                                 copyto!(view(At,i2,i2),FSb.S)
+                                 copyto!(view(Et,i2,i2),FSb.T)
+                                 Q3 = FSb.Q; Z3 = FSb.Z
+                                 α[i2] = FSb.α
+                                 β[i2] = FSb.β
+                                 evb = ordeigvals(ac,ec)[1]
+                              else
+                                 evb = disc ? maximum(abs.(ordeigvals(ac,ec)[1])) : maximum(real(ordeigvals(ac,ec)[1]))
+                              end
                            end
                            At[i1,i2] = view(At,i1,i2)*Z3; Et[i1,i2] = view(Et,i1,i2)*Z3; 
                            Bt[i2,:] = Q3'*view(Bt,i2,:); 
@@ -951,7 +1018,11 @@ function grcf(sys::DescriptorStateSpace{T};
                   if k == 2 
                      # standardization step is necessary to use trsen 
                      k1 = kk[1]; k2 = kk[2]
-                     RT1R, RT1I, RT2R, RT2I, CS, SN = lanv2(At[k1,k1], At[k1,k2], At[k2,k1], At[k2,k2]) 
+                     if T1 <: BlasFloat
+                        RT1R, RT1I, RT2R, RT2I, CS, SN = lanv2(At[k1,k1], At[k1,k2], At[k2,k1], At[k2,k2]) 
+                     else
+                        RT1R, RT1I, RT2R, RT2I, CS, SN = MatrixEquations._lanv2!(At[kk,kk]) 
+                     end
                      Z2 = LinearAlgebra.Givens(1, 2, CS, -SN)
                      rmul!(view(At,1:n,kk),Z2)
                      lmul!(Z2',view(At,kk,kk)); 
@@ -966,8 +1037,17 @@ function grcf(sys::DescriptorStateSpace{T};
                   # reorder eigenvalues 
                   if nb > k
                      Z3 = Matrix{T1}(I,nb,nb)
-                     LAPACK.trexc!('V', nb-k+1, 1, view(At,i2,i2), Z3) 
-                     tworeals && LAPACK.trexc!('V', nb, 2, view(At,i2,i2), Z3)
+                     if T1 <: BlasFloat
+                        LAPACK.trexc!('V', nb-k+1, 1, view(At,i2,i2), Z3) 
+                        tworeals && LAPACK.trexc!('V', nb, 2, view(At,i2,i2), Z3)
+                     else
+                        FSb = Schur(At[i2,i2], Z3, α[1:nb])
+                        selectw = [falses(nb-k); trues(k)]
+                        ordschur!(FSb,selectw)
+                        copyto!(view(At,i2,i2),FSb.T)
+                        Z3 = FSb.Z
+                        α[1:nb] = FSb.values
+                     end
                      At[i1,i2] = view(At,i1,i2)*Z3; Bt[i2,:] = Z3'*view(Bt,i2,:); 
                      CN[:,i2] = view(CN,:,i2)*Z3; CM[:,i2] = view(CM,:,i2)*Z3;
                   end
@@ -975,7 +1055,17 @@ function grcf(sys::DescriptorStateSpace{T};
                   if k == 2
                      # standardization step is necessary to use tgsen
                      it = 1:n-2; 
-                     _, _, _, _, Q2, Z2 = LAPACK.gges!('V','V',view(At,kk,kk),view(Et,kk,kk))
+                     if T1 <: BlasFloat
+                        _, _, _, _, Q2, Z2 = LAPACK.gges!('V','V',view(At,kk,kk),view(Et,kk,kk))
+                     else
+                        FSb = schur(view(At,kk,kk),view(Et,kk,kk))
+                        copyto!(view(At,kk,kk),FSb.S)
+                        copyto!(view(Et,kk,kk),FSb.T)
+                        Q2 = FSb.Q; Z2 = FSb.Z
+                        α[kk] = copy(FSb.α)
+                        #copyto!(view(α,kk),FSb.α)
+                        β[kk] = FSb.β
+                     end
                      At[it,kk] = view(At,it,kk)*Z2
                      Et[it,kk] = view(Et,it,kk)*Z2
                      Bt[kk,:] = Q2'*view(Bt,kk,:)
@@ -986,8 +1076,19 @@ function grcf(sys::DescriptorStateSpace{T};
                   end
                   if nb > k
                      Q3 = Matrix{T1}(I,nb,nb); Z3 = Matrix{T1}(I,nb,nb)
-                     MatrixPencils.tgexc!(true, true, nb-k+1, 1, view(At,i2,i2), view(Et,i2,i2), Q3, Z3) 
-                     tworeals && MatrixPencils.tgexc!(true, true, nb, ia+1, view(At,i2,i2), view(Et,i2,i2), Q3, Z3) 
+                     if T1 <: BlasFloat
+                        MatrixPencils.tgexc!(true, true, nb-k+1, 1, view(At,i2,i2), view(Et,i2,i2), Q3, Z3) 
+                        tworeals && MatrixPencils.tgexc!(true, true, nb, ia+1, view(At,i2,i2), view(Et,i2,i2), Q3, Z3) 
+                     else
+                        FSb = GeneralizedSchur(At[i2,i2], Et[i2,i2],α[i2],β[i2],Q3,Z3)
+                        selectw = [falses(nb-k); trues(k)]
+                        ordschur!(FSb,selectw)
+                        copyto!(view(At,i2,i2),FSb.S)
+                        copyto!(view(Et,i2,i2),FSb.T)
+                        Q3 = FSb.Q; Z3 = FSb.Z
+                        α[i2] = FSb.α
+                        β[i2] = FSb.β
+                     end
                      At[i1,i2] = view(At,i1,i2)*Z3; Et[i1,i2] = view(Et,i1,i2)*Z3;
                      Bt[i2,:] = Q3'*view(Bt,i2,:); 
                      CN[:,i2] = view(CN,:,i2)*Z3; CM[:,i2] = view(CM,:,i2)*Z3;
@@ -1322,7 +1423,6 @@ function grcfid(sys::DescriptorStateSpace{T}; offset::Real = sqrt(eps(float(real
                   Q3 = Matrix{T1}(I,nb,nb); Z3 = Matrix{T1}(I,nb,nb)
                   MatrixPencils.tgexc!(true, true, nb, 1, view(At,i2,i2), view(Et,i2,i2), Q3, Z3) 
                else
-                  #FSb = GeneralizedSchur(view(At,i2,i2), view(Et,i2,i2),[α[1:nb-1]; At[nb,nb]],[β[1:nb-1]; Et[nb,nb]],Matrix{T1}(I,nb,nb),Matrix{T1}(I,nb,nb))
                   FSb = GeneralizedSchur(At[i2,i2], Et[i2,i2],[α[1:nb-1]; At[nb,nb]],[β[1:nb-1]; Et[nb,nb]],Matrix{T1}(I,nb,nb),Matrix{T1}(I,nb,nb))
                   selectw = [falses(nb-1); true]
                   ordschur!(FSb,selectw)
