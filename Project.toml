@@ -22,7 +22,7 @@ DescriptorSystemsSLICOTExt = "SLICOT_jll"
 DescriptorSystemsPureKLUExt = "PureKLU"
 
 [compat]
-BandedMatrices = "1.9"
+BandedMatrices = "1.9, 1.15"
 ExponentialUtilities = "1.31, 1.38"
 GenericLinearAlgebra = "0.3"
 GenericSchur = "0.5, 0.6"

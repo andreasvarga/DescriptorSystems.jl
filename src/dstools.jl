@@ -293,9 +293,9 @@ function iszero(sys::SparseDescriptorStateSpace{T}; atol::Real = zero(real(T)), 
     fastrank::Bool = true) where {T}  
     if !(T <: BlasFloat)
        if sys.Ts == 0
-          val =  rand() 
+          val =  im*rand(real(T)) 
        else
-          val = abs(exp(im*rand()*pi/abs(sys.Ts))) 
+          val = exp(im*rand(real(T))*pi/abs(sys.Ts))
        end
     end
     nrmA = opnorm(sys.A,1)
