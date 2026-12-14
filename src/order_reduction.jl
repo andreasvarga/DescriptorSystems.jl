@@ -110,6 +110,43 @@ function gss2ss(sys::DescriptorStateSpace{T}; Eshape = "ident", atol::Real = zer
     
     # end GSS2SS
 end
+function gss2ss(sys::SparseDescriptorStateSpace{T}; Eshape = "ident", atol::Real = zero(real(T)), atol1::Real = atol,  
+                atol2::Real = atol, rtol::Real =  sys.nx*eps(real(float(one(real(T)))))*iszero(max(atol1,atol2))) where T
+
+    # finish for a standard state space system or pure gain
+    n = sys.nx
+    (n == 0 || sys.E == I) && (return sys, n) 
+    isdiag(sys.E) || throw(ArgumentError("only systems with diagonal descriptor matrix E can be handled"))
+    T1 = T <: BlasFloat ? T : promote_type(Float64,T)
+    A, E, B, C, D = dssdata(T1,sys) 
+    Ed = diag(E)
+    epsm = eps(real(T1))
+    absEd = abs.(Ed)
+    minimum(absEd)/maximum(absEd) > n*epsm || 
+        throw(ArgumentError("only systems with nonsingular descriptor matrix E supported"))
+
+    minEd = minimum(Ed)
+    maxEd = maximum(Ed)
+    her = ishermitian(A)
+    if her && (minEd > 0 || maxEd < 0)
+       # preserve symmetry of A 
+       if maxEd < 0
+         # all diagonal elements are negative
+         rmul!(A,-1); rmul!(B,-1);   
+       end
+       e2 = Diagonal(sqrt.(absEd)) 
+       ldiv!(e2,A)
+       rdiv!(A,e2)
+       hermitianpart!(A)
+       ldiv!(e2,B)
+       rdiv!(C,e2)
+       return SparseDescriptorStateSpace{T1}(A, I, B, C, D, sys.Ts), n
+    else
+       return SparseDescriptorStateSpace{T1}(ldiv!(Diagonal(Ed),A), I, ldiv!(Diagonal(Ed),B), C, D, sys.Ts), n
+    end
+    
+    # end GSS2SS
+end
 """
 
      dss2ss(sys[, x0 = 0]; state-mapping = false, simple_infeigs = true, fast = true, atol1, atol2, rtol) 
@@ -282,7 +319,53 @@ function dss2ss(sys::DescriptorStateSpace{T}, x0::Vector = zeros(T,sys.nx); stat
       end
    end
    # end DSS2SS
-end      
+end   
+function dss2ss(sys::SparseDescriptorStateSpace{T}, x0::Vector = zeros(T,sys.nx); state_mapping::Bool = false, simple_infeigs::Bool = true,  
+                   fast::Bool = true, atol::Real = zero(float(real(T))), atol1::Real = atol, atol2::Real = atol,  
+                   rtol::Real = sys.nx*eps(real(float(one(T))))*iszero(min(atol1,atol2))) where T
+    T1 = T <: BlasFloat ? T : promote_type(Float64,T) 
+    n = sys.nx
+    m = sys.nu
+    nullx0 = iszero(x0)
+    (n == 0 || sys.E == I) && (return sys, copy_oftype(x0,T1), state_mapping ? I : nothing, state_mapping ? zeros(T1,n,m) : nothing)
+    isdiag(sys.E) || throw(ArgumentError("only systems with diagonal descriptor matrix E can be handled"))
+       
+    A, E, B, C, D = dssdata(T1,sys)
+   
+    ONE = one(T1)
+    state_mapping || (Mx = nothing; Mu = nothing)
+
+    Ed = diag(E)
+    epsm = eps(real(T1))
+    absEd = abs.(Ed)
+    minimum(absEd)/maximum(absEd) > n*epsm || 
+        throw(ArgumentError("only systems with nonsingular descriptor matrix E supported"))
+
+    minEd = minimum(Ed)
+    maxEd = maximum(Ed)
+    her = ishermitian(A)
+    if her && (minEd > 0 || maxEd < 0)
+       # preserve symmetry of A 
+       if maxEd < 0
+         # all diagonal elements are negative
+         rmul!(A,-1); rmul!(B,-1);   
+       end
+       e2 = Diagonal(sqrt.(absEd)) 
+       ldiv!(e2,A)
+       rdiv!(A,e2)
+       hermitianpart!(A)
+       ldiv!(e2,B)
+       rdiv!(C,e2)
+       nullx0 || ldiv!(e2,x0)
+       state_mapping && (Mx = e2; Mu = SparseArrays.spzeros(T1,n,m))
+       return SparseDescriptorStateSpace{T1}(A, I, B, C, D, sys.Ts), x0, Mx, Mu
+    else
+       state_mapping && (Mx = I; Mu = SparseArrays.zeros(T1,n,m))
+       return SparseDescriptorStateSpace{T1}(ldiv!(Diagonal(Ed),A), I, ldiv!(Diagonal(Ed),B), C, D, sys.Ts), x0, Mx, Mu
+    end
+    
+    # end DSS2SS
+end
 """
     sysr = gir(sys; finite = true, infinite = true, contr = true, obs = true, noseig = false,
                fast = true, atol = 0, atol1 = atol, atol2 = atol, rtol = nϵ) 

@@ -6,7 +6,13 @@ const ETYPE{T} = Union{AbstractMatrix{T},UniformScaling{Bool}}
 promote_Etype(T0::Type, ::Type{UniformScaling{Bool}}, ::Type{UniformScaling{Bool}}) = UniformScaling{Bool}
 promote_Etype(T0::Type, T1::Type, ::Type{UniformScaling{Bool}}) = Matrix{promote_type(T0,eltype(T1))}
 promote_Etype(T0::Type, ::Type{UniformScaling{Bool}}, T1::Type) = Matrix{promote_type(T0,eltype(T1))}
-promote_Etype(T0::Type, T1::Type, T2::Type) = Matrix{promote_type(T0, eltype(T1), eltype(T2))}   
+promote_Etype(T0::Type, T1::Type, T2::Type) = Matrix{promote_type(T0, eltype(T1), eltype(T2))}  
+promote_Etype(T0::Type, ::Type{UniformScaling{Bool}}, ::Type{SparseMatrixCSC{Tv2, Ti2}}) where {Tv2, Ti2} =
+    SparseMatrixCSC{promote_type(T0, Tv2), Ti2} 
+promote_Etype(T0::Type, ::Type{SparseMatrixCSC{Tv1, Ti1}}, ::Type{UniformScaling{Bool}}) where {Tv1, Ti1} =
+    SparseMatrixCSC{promote_type(T0, Tv1), Ti1} 
+promote_Etype(T0::Type, ::Type{SparseMatrixCSC{Tv1, Ti1}}, ::Type{SparseMatrixCSC{Tv2, Ti2}}) where {Tv1, Ti1, Tv2, Ti2} =
+    SparseMatrixCSC{promote_type(T0, Tv1, Tv2), promote_type(Ti1, Ti2)} 
 """ 
     DescriptorStateSpace{T}(A::Matrix{T}, E::Union{Matrix{T},UniformScaling}, 
                             B::Matrix{T}, C::Matrix{T}, D::Matrix{T},  

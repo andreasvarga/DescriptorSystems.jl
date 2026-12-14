@@ -31,6 +31,7 @@ export gpole, gzero, gpoleinfo, gzeroinfo, gnrank, isregular, isproper, isstable
 export gsdec, grnull, glnull, grange, gcrange, grsol, glsol, grmcover1, grmcover2, glmcover1, glmcover2
 export grcf, glcf, grcfid, glcfid, gnrcf, gnlcf, giofac, goifac, grsfg, glsfg
 export gnehari, glinfldp, glasol, grasol
+export _sparse_lu, _sparse_lu!
 # export PeriodicDiscreteDescriptorStateSpace, psreduc_fast
 # export PencilStateSpace, pss, pssdata
 
@@ -62,4 +63,7 @@ include("nullrange.jl")
 include("model_matching.jl")
 include("dstools.jl")
 include("dsutils.jl")
+
+_sparse_lu(M::SparseMatrixCSC{T}) where {T <: BlasFloat} = lu(M)
+_sparse_lu!(F, M::SparseMatrixCSC{T}) where {T <: BlasFloat} = lu(M)
 end

@@ -7,6 +7,7 @@ using Polynomials
 using Test
 using GenericLinearAlgebra
 using GenericSchur
+using PureKLU
 
 println("Test_polrat")
 @testset "Polynomial and rational matrix realizations" begin
@@ -112,7 +113,8 @@ sysb = dss(dssdata(BigFloat,sys)...,Ts=-1)
 @time P = ls2pm(dssdata(sys)...)
 @test pmeval(P,1) ≈ dcgain(sys) ≈ dcgain(dss2sparse(sys))
 @time Pb = ls2pm(dssdata(sysb)...)
-@test pmeval(Pb,1) ≈ dcgain(sysb) 
+@test pmeval(Pb,1) ≈ dcgain(sysb) ≈ dcgain(dss2sparse(sysb))
+
 
 
 # Example 3 - (Varga, Kybernetika, 1990) 

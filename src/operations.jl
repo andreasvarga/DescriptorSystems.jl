@@ -52,8 +52,13 @@ function isregular(A::SparseMatrixCSC{T},E::Union{SparseMatrixCSC{T},UniformScal
     normA = maximum(norm(view(A, :, i)) for i in 1:n)
     normE = maximum(norm(view(E, :, i)) for i in 1:n)      
     ismissing(tol) && (tol = 20*n*eps(real(float(one(T))))*max(normA,normE))
-    scal = (1+rand(real(T)))*max(1,normA)/max(1,normE)
-    return rank(A+scal*E; tol) == n
+    scale = (1+rand(real(T)))*max(1,normA)/max(1,normE)
+    if T <: BlasFloat
+       return rank(A+scale*E; tol) == n
+    else
+       F = _sparse_lu(A+scale*E)
+       return rcond(UpperTriangular(F.U)) > tol
+    end 
 end
 """
     sysldiv = ldiv(sys1, sys2; atol = 0, atol1 = atol, atol2 = atol, rtol = n*ϵ, checkinv = true)
@@ -107,6 +112,41 @@ end
 function (\)(sys1::DescriptorStateSpace, sys2::DescriptorStateSpace; kwargs...)
    ldiv(sys1,sys2; kwargs...)
 end
+function ldiv(sys1::SparseDescriptorStateSpace{T1}, sys2::SparseDescriptorStateSpace{T2}; 
+              atol::Real = zero(real(T1)), atol1::Real = atol, atol2::Real = atol, 
+              rtol::Real = (max(size(sys1.A,1),size(sys2.A,1))*eps(real(float(one(T1)))))*iszero(min(atol1,atol2))) where {T1,T2}
+   p1, m1 = sys1.ny, sys1.nu
+   m1 == p1  || error("The system SYS1 must be square")
+   p2, m2 = sys2.ny, sys2.nu
+   p1 == p2  || error("The systems SYS1 and SYS2 must have the same number of outputs")
+   sys1.Ts == sys2.Ts ||  error("The systems SYS1 and SYS2 must have same sampling time")
+   T = promote_type(T1,T2)
+   n1 = sys1.nx
+   n2 = sys2.nx
+   if n1 > 0
+      A, E, B, C, D = dssdata(T,[sys1 sys2])
+      Ai = [A B[:,1:m1]; C D[:,1:m1]]
+      Ei = E == I ? [I SparseArrays.spzeros(T,n1+n2,m1); SparseArrays.spzeros(T,m1,n1+n2+m1)]  : blockdiag(E,SparseArrays.spzeros(T,m1,m1))
+      isregular(Ai, Ei, tol = rtol) || 
+                 error("The system SYS1 is not invertible")
+      Bi = [B[:,m1+1:m1+m2]; D[:,m1+1:m1+m2]]
+      Ci = [SparseArrays.spzeros(T,p1,n1+n2) -I] 
+      Di = SparseArrays.spzeros(T,p1,m2)
+   else
+      D1 = copy_oftype(Matrix(sys1.D),T)
+      LUD = lu(D1)
+      (norm(D1,Inf) <= atol1 || rcond(LUD.U) <= 10*m1*eps(real(float(one(T))))) && 
+               error("The system SYS2 is not invertible")
+      Ai, Ei, Bi, Ci, Di = dssdata(T,sys2)
+      ldiv!(LUD,Ci); ldiv!(LUD,Di)
+   end
+
+   return SparseDescriptorStateSpace{T}(Ai, Ei, Bi, Ci, Di, sys2.Ts) 
+end
+function (\)(sys1::SparseDescriptorStateSpace, sys2::SparseDescriptorStateSpace; kwargs...)
+   ldiv(sys1,sys2; kwargs...)
+end
+
 """
     sysrdiv = rdiv(sys1, sys2; atol = 0, atol1 = atol, atol2 = atol, rtol = n*ϵ, checkinv = true)  
     sysrdiv = sys1 / sys2  
@@ -160,6 +200,41 @@ end
 function (/)(sys1::DescriptorStateSpace, sys2::DescriptorStateSpace; kwargs...)
     rdiv(sys1,sys2; kwargs...)
 end
+function rdiv(sys1::SparseDescriptorStateSpace{T1}, sys2::SparseDescriptorStateSpace{T2}; 
+              atol::Real = zero(real(T1)), atol1::Real = atol, atol2::Real = atol, 
+              rtol::Real = max(size(sys1.A,1),size(sys2.A,1))*eps(real(float(one(T1))))*iszero(min(atol1,atol2))) where {T1,T2}
+   p2, m2 = sys2.ny, sys2.nu
+   m2 == p2  || error("The system SYS2 must be square")
+   p1, m1 = sys1.ny, sys1.nu
+   m1 == m2  || error("The systems SYS1 and SYS2 must have the same number of inputs")
+   sys1.Ts == sys2.Ts ||  error("The systems SYS1 and SYS2 must have same sampling time")
+   T = promote_type(T1,T2)
+   n1 = sys1.nx
+   n2 = sys2.nx
+   if n2 > 0
+      A, E, B, C, D = dssdata(T,[sys2; sys1])
+      Ai = [A B; C[1:p2,:] D[1:p2,:]]
+      Ei = E == I ? [I SparseArrays.spzeros(T,n1+n2,p2); SparseArrays.spzeros(T,p2,n1+n2+p2)] : blockdiag(E,SparseArrays.spzeros(T,p2,p2))
+      isregular(Ai, Ei, tol = rtol) || 
+                 error("The system SYS2 is not invertible")
+      Ci = [C[p2+1:p1+p2,:] D[p2+1:p1+p2,:]]
+      Bi = [SparseArrays.spzeros(T,n1+n2,m1); -I] 
+      Di = SparseArrays.spzeros(T,p1,m1)
+   else
+      D2 = copy_oftype(Matrix(sys2.D),T)
+      LUD = lu(D2)
+      (norm(D2,Inf) <= atol1 || rcond(LUD.U) <= 10*m1*eps(real(float(one(T))))) && 
+                  error("The system SYS2 is not invertible")
+      Ai, Ei, Bi, Ci, Di = dssdata(T,sys1)
+      rdiv!(Bi,LUD); rdiv!(Di,LUD)
+   end
+
+   return SparseDescriptorStateSpace{T}(Ai, Ei, Bi, Ci, Di, sys1.Ts) 
+end
+function (/)(sys1::SparseDescriptorStateSpace, sys2::SparseDescriptorStateSpace; kwargs...)
+    rdiv(sys1,sys2; kwargs...)
+end
+
 """
     sysdual = gdual(sys, rev = false) 
     sysdual = transpose(sys, rev = false) 

@@ -1,15 +1,23 @@
 # Release Notes
 
+## Version 2.0.0
+
+Major release with generic versions for all functions suporting sparse models. The following modifications have been performed: 
+
+- including the `PureKLU` as weak dependency to compute sparse LU with arbitrary precision 
+- updating `rtfbilin` to generate filters with optional coefficients data type  
+- updating `c2d` to provide initial state mapping information 
+- updating several functions to handle sparse models with extended precision: `evalfr`, `iszero`, `stepresp`, `timeresp`, `freqresp`, `gnrank`, `isregular`, `ghanorm`, `glinfnorm`, `gh2norm`, `inv`, `gss2ss`, `dss2ss`
+
 ## Version 1.6.0
 
-Fully generic version for dense matrix data. Last extension  is a generic version of coprime factorization functions. 
+Fully generic version for dense matrix data. The last extensions are generic versions of coprime factorization functions. 
 
 ## Version 1.5.3
 
-1. Including SLICOT_jll as weak dependency and implementing SLICOT-based functions for 
-H/L-infinity norm and ν-gap computations 
+1. Including `SLICOT_jll` as weak dependency and implementing SLICOT-based functions for H/L-infinity norm and ν-gap computations 
 
-2. Including ExponentialUtilities as weak dependency to compute matrix exponential 
+2. Including `ExponentialUtilities` as weak dependency to compute matrix exponential 
 with extended precision  
 
 3. Generic versions of functions for:

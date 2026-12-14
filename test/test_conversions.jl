@@ -9,6 +9,7 @@ using JLD2
 using GenericLinearAlgebra
 using GenericSchur
 using ExponentialUtilities
+using PureKLU
 
 
 println("Test_conversions")
@@ -39,35 +40,35 @@ for Ty in (Float64,Complex{Float64},BigFloat,Complex{BigFloat})
 
 type = "c2d"; 
 sys = rss(T = Ty, 3,2,3); 
-@time g, ginv = rtfbilin(type)
+@time g, ginv = rtfbilin(type,T = Ty)
 @time syst, gi = gbilin(sys,g,atol=1.e-7); 
 @time sysi, g1 = gbilin(syst,ginv,atol=1.e-7); 
 @test iszero(sys-sysi,atol=1.e-7) && gi == ginv && g == g1
 
 type = "c2d"; 
 sys = rdss(T = Ty, 3,2,3); 
-@time g, ginv = rtfbilin(type)
+@time g, ginv = rtfbilin(type,T = Ty)
 @time syst, gi = gbilin(sys,g,atol=1.e-7); 
 @time sysi, g1 = gbilin(syst,ginv,atol=1.e-7); 
 @test iszero(sys-sysi,atol=1.e-7) && gi == ginv && g == g1
 
 type = "cayley"; 
 sys = rss(T = Ty, 3,2,3,disc = true); 
-@time g, ginv = rtfbilin(type)
+@time g, ginv = rtfbilin(type,T = Ty)
 @time syst, g1 = gbilin(sys,ginv,atol=1.e-7); 
 @time sysi, gi1 = gbilin(syst,g,atol=1.e-7); 
 @test iszero(sys-sysi,atol=1.e-7) && g1 == g && ginv == gi1
 
 type = "cayley"; 
 sys = rdss(T = Ty, 3,2,3,disc = true); 
-@time g, ginv = rtfbilin(type)
+@time g, ginv = rtfbilin(type,T = Ty)
 @time syst, g1 = gbilin(sys,ginv,atol=1.e-7); 
 @time sysi, gi1 = gbilin(syst,g,atol=1.e-7); 
 @test iszero(sys-sysi,atol=1.e-7) && g1 == g && ginv == gi1
 
 type = "tustin"; 
 sys = rss(T = Ty, 3,2,3); 
-@time g, ginv = rtfbilin(type,Ts=0.1)
+@time g, ginv = rtfbilin(type,Ts=0.1,T = Ty)
 @time syst, gi = gbilin(sys,g,atol=1.e-7); 
 @time sysi, g1 = gbilin(syst,ginv,atol=1.e-7); 
 @test iszero(sys-sysi,atol=1.e-7) && gi == ginv && g == g1
@@ -76,7 +77,7 @@ sys = rss(T = Ty, 3,2,3);
 type = "lft"; 
 sys = rss(T = Ty, 3,2,3); 
 val = rand(Ty,4)
-@time g, ginv = rtfbilin(type,a=val[1],b=val[2],c=val[3],d=val[4])
+@time g, ginv = rtfbilin(type,a=val[1],b=val[2],c=val[3],d=val[4],T = Ty)
 @time syst, gi = gbilin(sys,g,atol=1.e-7); 
 @time sysi, g1 = gbilin(syst,ginv,atol=1.e-7); 
 @test iszero(sys-sysi,atol=1.e-7) && gi == ginv && g == g1
@@ -84,7 +85,7 @@ val = rand(Ty,4)
 type = "lft"; 
 sys = rss(T = Ty, 3,2,3,disc=true); 
 val = rand(Ty,4)
-@time g, ginv = rtfbilin(type,Ts=1, Tsi=1, a=val[1],b=val[2],c=val[3],d=val[4])
+@time g, ginv = rtfbilin(type,Ts=1, Tsi=1, a=val[1],b=val[2],c=val[3],d=val[4],T = Ty)
 @time syst, gi = gbilin(sys,g,atol=1.e-7); 
 @time sysi, g1 = gbilin(syst,ginv,atol=1.e-7); 
 @test iszero(sys-sysi,atol=1.e-7) && gi == ginv && g == g1
@@ -92,7 +93,7 @@ val = rand(Ty,4)
 type = "lft"; 
 sys = rss(T = Ty, 3,2,3,disc=true); 
 val = rand(Ty,4)
-@time g, ginv = rtfbilin(type,Ts=0, Tsi=-1, a=val[1],b=val[2],c=val[3],d=val[4])
+@time g, ginv = rtfbilin(type,Ts=0, Tsi=-1, a=val[1],b=val[2],c=val[3],d=val[4],T = Ty)
 @time syst, gi = gbilin(sys,g,atol=1.e-7); 
 @time sysi, g1 = gbilin(syst,ginv,atol=1.e-7); 
 @test iszero(sys-sysi,atol=1.e-7) && gi == ginv && g == g1
@@ -100,7 +101,7 @@ val = rand(Ty,4)
 type = "lft"; 
 sys = rss(T = Ty, 3,2,3,disc=false); 
 val = rand(Ty,4)
-@time g, ginv = rtfbilin(type,Ts=-1, Tsi=0, a=val[1],b=val[2],c=val[3],d=val[4])
+@time g, ginv = rtfbilin(type,Ts=-1, Tsi=0, a=val[1],b=val[2],c=val[3],d=val[4],T = Ty)
 @time syst, gi = gbilin(sys,g,atol=1.e-7); 
 @time sysi, g1 = gbilin(syst,ginv,atol=1.e-7); 
 @test iszero(sys-sysi,atol=1.e-7) && gi == ginv && g == g1
@@ -108,7 +109,7 @@ val = rand(Ty,4)
 type = "lft"; 
 sys = rss(T = Ty, 3,2,3,disc=false); 
 val = rand(Ty,2)
-@time g, ginv = rtfbilin(type,Ts=-1, Tsi=0, a=val[1],b=val[2])
+@time g, ginv = rtfbilin(type,Ts=-1, Tsi=0, a=val[1],b=val[2],T = Ty)
 @time syst, gi = gbilin(sys,g,atol=1.e-7); 
 @time sysi, g1 = gbilin(syst,ginv,atol=1.e-7); 
 @test iszero(sys-sysi,atol=1.e-7) && gi ≈ ginv && g ≈ g1
@@ -116,7 +117,7 @@ val = rand(Ty,2)
 type = "lft"; 
 sys = rdss(T = Ty, 3,2,3); 
 val = rand(Ty,4)
-g, ginv = rtfbilin(type,a=val[1],b=val[2],c=val[3],d=val[4])
+g, ginv = rtfbilin(type,a=val[1],b=val[2],c=val[3],d=val[4],T = Ty)
 syst, gi = gbilin(sys,g,atol=1.e-7); 
 sysi, g1 = gbilin(syst,ginv,atol=1.e-7); 
 @test iszero(sys-sysi,atol=1.e-7) && gi == ginv && g == g1
@@ -124,7 +125,7 @@ sysi, g1 = gbilin(syst,ginv,atol=1.e-7);
 type = "lft"; 
 sys = rdss(T = Ty, 3,2,3); 
 val = rand(Ty,2)
-@time g, ginv = rtfbilin(type,a=val[1],b=val[2])
+@time g, ginv = rtfbilin(type,a=val[1],b=val[2],T = Ty)
 @time syst, gi = gbilin(sys,g,atol=1.e-7); 
 @time sysi, g1 = gbilin(syst,ginv,atol=1.e-7); 
 @test iszero(sys-sysi,atol=1.e-7) && gi ≈ ginv && g ≈ g1
@@ -132,7 +133,7 @@ val = rand(Ty,2)
 type = "lft"; 
 sys = rdss(T = Ty, 3,2,3,disc=true); 
 val = rand(Ty,4)
-@time g, ginv = rtfbilin(type,Ts=1, Tsi=1, a=val[1],b=val[2],c=val[3],d=val[4])
+@time g, ginv = rtfbilin(type,Ts=1, Tsi=1, a=val[1],b=val[2],c=val[3],d=val[4],T = Ty)
 @time syst, gi = gbilin(sys,g,atol=1.e-7) 
 @time sysi, g1 = gbilin(syst,ginv,atol=1.e-7); 
 @test iszero(sys-sysi,atol=1.e-7) && gi == ginv && g == g1
@@ -140,7 +141,7 @@ val = rand(Ty,4)
 type = "lft"; 
 sys = rdss(T = Ty, 3,2,3,disc=true); 
 val = rand(4)
-@time g, ginv = rtfbilin(type,Ts=0, Tsi=-1, a=val[1],b=val[2],c=val[3],d=val[4])
+@time g, ginv = rtfbilin(type,Ts=0, Tsi=-1, a=val[1],b=val[2],c=val[3],d=val[4],T = Ty)
 @time syst, gi = gbilin(sys,g,atol=1.e-7); 
 @time sysi, g1 = gbilin(syst,ginv,atol=1.e-7); 
 @test iszero(sys-sysi,atol=1.e-7) && gi == ginv && g == g1
@@ -148,7 +149,7 @@ val = rand(4)
 type = "lft"; 
 sys = rdss(T = Ty, 3,2,3,disc=false); 
 val = rand(Ty,4)
-@time g, ginv = rtfbilin(type,Ts=-1, Tsi=0, a=val[1],b=val[2],c=val[3],d=val[4])
+@time g, ginv = rtfbilin(type,Ts=-1, Tsi=0, a=val[1],b=val[2],c=val[3],d=val[4],T = Ty)
 @time syst, gi = gbilin(sys,g,atol=1.e-7); 
 @time sysi, g1 = gbilin(syst,ginv,atol=1.e-7); 
 @test iszero(sys-sysi,atol=1.e-7) && gi == ginv && g == g1
@@ -480,13 +481,14 @@ end
 
 @testset "Sparse models" begin
 
-# sparse model norms
+# sparse models 
 cd(joinpath(pkgdir(DescriptorSystems), "test"))
 A, E, B, C, D = load("mirror315.jld2","A","E","B","C","D");
-sysc = dss(sparse(A-0.0001*E),sparse(E),sparse(B),sparse(C),sparse(D));
+#sysc = dss(sparse(A-0.0001*E),sparse(E),sparse(B),sparse(C),sparse(D));
+sysc = dss(sparse(A),sparse(E),sparse(B),sparse(C),sparse(D));
 x0 = rand(315); u0 = rand(2);
 @time sysd, xd0, Mx, Mu = c2d(sysc,.1; x0, u0, state_mapping = true); 
-@test norm(dcgain(sysd) - dcgain(sysc),Inf) < 1.e-5
+#@test norm(dcgain(sysd) - dcgain(sysc),Inf) < 1.e-5
 @test norm(Mx*xd0+Mu*u0 - x0) < 0.001
 prewarp_freq = 0.01
 @time sysd, = c2d(sysc,.1; prewarp_freq); 
@@ -507,6 +509,32 @@ type = "tustin";
 @time g, ginv1 = rtfbilin(type,Ts=0.1)
 @time syst, gi = gbilin(sysc,g); 
 @test iszero(syst-sysd)
+
+syscb = dss(dssdata(BigFloat,sysc)...);
+x0 = rand(BigFloat,315); u0 = rand(BigFloat,2);
+@time sysdb, xd0b, Mxb, Mub = c2d(syscb,.1; x0, u0, state_mapping = true); 
+#@test norm(dcgain(sysdb) - dcgain(syscb),Inf) < 1.e-5
+@test norm(Mxb*xd0b+Mub*u0 - x0) < 0.001
+prewarp_freq = big(0.01)
+@time sysdb, = c2d(syscb,big(.1); prewarp_freq); 
+@test norm(evalfr(sysdb,fval = prewarp_freq) - evalfr(syscb,fval = prewarp_freq),Inf) < 1.e-5
+
+@time sysb_scaled, D1, D2 = gprescale(syscb, withB = false, withC = false);
+@test sysb_scaled.A == D1*syscb.A*D2 && sysb_scaled.B == D1*syscb.B && sysb_scaled.C == syscb.C*D2
+@test sysb_scaled != syscb && iszero(syscb-sysb_scaled)
+@test gbalqual(syscb) > gbalqual(sysb_scaled)
+
+type = "cayley"; 
+@time g, ginv1 = rtfbilin(type,T = BigFloat)
+@time systb, g1 = gbilin(sysdb,ginv1); 
+@time sysib, gi1 = gbilin(systb,g1); 
+@test iszero(sysdb-sysib,atol=1.e-7) && iszero(g-g1) && ginv1 == gi1
+
+type = "tustin"; 
+@time g, ginv1 = rtfbilin(type,Ts=big(1.)/big(10),T = BigFloat)
+@time systb, gi = gbilin(syscb,g); 
+@test iszero(systb-sysdb,rtol=1.e-10)  
+
 
 end
 

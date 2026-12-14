@@ -290,18 +290,46 @@ function iszero(sys::DescriptorStateSpace{T}; atol::Real = zero(real(T)), atol1:
 end
 function iszero(sys::SparseDescriptorStateSpace{T}; atol::Real = zero(real(T)), atol1::Real = atol, atol2::Real = atol, 
     rtol::Real =  ((max(size(sys.A)...))+1)*eps(real(float(one(real(T)))))*iszero(max(atol1,atol2)), 
-    fastrank::Bool = true) where T  
+    fastrank::Bool = true) where {T}  
+    if !(T <: BlasFloat)
+       if sys.Ts == 0
+          val =  rand() 
+       else
+          val = abs(exp(im*rand()*pi/abs(sys.Ts))) 
+       end
+    end
+    nrmA = opnorm(sys.A,1)
+    nrmB = opnorm(sys.B,1)
+    nrmC = opnorm(sys.C,1)
+    nrmD = opnorm(sys.D,1)
     if sys.E == I 
-       nrmA = opnorm(sys.A,1)
        scale = max(nrmA,1)*rand()
-       nrmM = max(nrmA, opnorm(sys.B,1), opnorm(sys.C,Inf), opnorm(sys.D,1))
-       return rank([sys.A+scale*sys.E sys.B; sys.C sys.D], tol = max(atol1,atol2) + nrmM*rtol) == sys.nx
+       if T <: BlasFloat
+          nrmM = max(nrmA, nrmB, nrmC, nrmD)
+          return rank([sys.A+scale*sys.E sys.B; sys.C sys.D], tol = max(atol1,atol2) + nrmM*rtol) == sys.nx
+       else
+          tol = max(atol1,atol2) + max(nrmB*nrmC/nrmA,nrmD)*rtol
+          return opnorm(evalfr(sys,val),Inf) < tol
+       end
     else
-       nrmN = opnorm(sys.E,1)
-       nrmM = max(opnorm(sys.A,1), opnorm(sys.B,1), opnorm(sys.C,Inf), opnorm(sys.D,1))
-       nrmN == zero(nrmN) && (return rank([sys.A sys.B; sys.C sys.D], tol = max(atol1,atol2) + nrmM*rtol) == sys.nx)
-       scale = nrmM/nrmN*rand()
-       return rank([sys.A+scale*sys.E sys.B; sys.C sys.D], tol = max(atol1,atol2) + max(nrmN,nrmM)*rtol) == sys.nx
+       nrmE = opnorm(sys.E,1)
+       if nrmE == zero(nrmE)
+          if T <: BlasFloat 
+             nrmM = max(nrmA, nrmB, nrmC, nrmD)
+             return rank([sys.A sys.B; sys.C sys.D], tol = max(atol1,atol2) + nrmM*rtol) == sys.nx
+          else
+            tol = max(atol1,atol2) + max(nrmB*nrmC/nrmA,nrmD)*rtol
+            return opnorm(evalfr(sys,val),Inf) < tol
+          end
+        end
+        if T <: BlasFloat 
+           scale = nrmA/nrmE*rand()
+           nrmM = max(nrmA, nrmB, nrmC, nrmD)
+           return rank([sys.A+scale*sys.E sys.B; sys.C sys.D], tol = max(atol1,atol2) + max(nrmE,nrmM)*rtol) == sys.nx
+        else
+          tol = max(atol1,atol2) + max(nrmB*nrmC/max(nrmA,nrmE),nrmD)*rtol
+          return opnorm(evalfr(sys,val),Inf) < tol
+        end
     end
 end
 function iszero(sys::DescriptorStateSpaceExt{T}; atol::Real = zero(real(T)), atol1::Real = atol, atol2::Real = atol, 
@@ -345,11 +373,21 @@ The rank decision based on the SVD-decomposition is generally more reliable, but
 function evalfr(SYS::DescriptorStateSpace, val::Number; kwargs...) 
     return lseval(dssdata(SYS)..., val; kwargs...)
 end
-function evalfr(sys::Union{SparseDescriptorStateSpace{T},DescriptorStateSpaceExt{T}}, val::Number) where {T}
+function evalfr(sys::DescriptorStateSpaceExt{T}, val::Number) where {T}
     T1 = promote_type(Float64, typeof(val), T)        
-    isinf(val) && (return fill(NaN,size(sys.D)...))   
-    return sys.C*((T1(val)*sys.E-sys.A)\Matrix(sys.B))+sys.D
+    isinf(val) && (return fill(NaN,size(sys.D)...))  
+    F = lu(T1(val)*sys.E-sys.A)
+    X = F \ Matrix(sys.B)
+    return sys.C*X+sys.D
 end
+function evalfr(sys::SparseDescriptorStateSpace{T}, val::Number) where {T}
+    T1 = promote_type(Float64, typeof(val), T)        
+    isinf(val) && (return fill(NaN,size(sys.D)...))  
+    F = _sparse_lu(T1(val)*sys.E-sys.A)
+    X = F \ Matrix(sys.B)
+    return sys.C*X+sys.D
+end
+
 """
     Gval = evalfr(sys; fval = 0, atol = 0, atol1 = atol, atol2 = atol, rtol, fast = true) 
 
@@ -546,10 +584,10 @@ function dsxvarsel(SYS::SparseDescriptorStateSpace{T},ind::Union{UnitRange{Int64
 end
 
 """
-     rtfbilin(type = "c2d"; Ts = T, Tis = Ti, a = val1, b = val2, c = val3, d = val4) -> (g, ginv)
+     rtfbilin(type = "c2d"; T::Type = Float64, Ts = T, Tis = Ti, a = val1, b = val2, c = val3, d = val4) -> (g, ginv)
 
-Build the rational transfer functions of several commonly used bilinear transformations and their inverses. 
-The resulting `g` describes the rational transfer function `g(δ)` in the bilinear transformation `λ = g(δ)` and 
+Build the rational transfer functions of several commonly used bilinear transformations and their inverses with coefficients 
+of type `T`. The resulting `g` describes the rational transfer function `g(δ)` in the bilinear transformation `λ = g(δ)` and 
 `ginv` describes its inverse transformation `ginv(λ)` in the bilinear transformation `δ = ginv(λ)`.
 In accordance with the values of `type` and the keyword argument values `Ts`, `Tis`, `a`, `b`, `c`, and `d`, 
 the resulting `g` and `ginv` contain first order rational transfer functions of the form `g(δ) = (a*δ+b)/(c*δ+d)` 
@@ -585,33 +623,34 @@ in conjunction with parameters specified in `Ts`, `Tis`, `a`, `b`, `c`, and `d`:
 
     "lft"     - alias to "Moebius" (linear fractional transformation).   
 """
-function rtfbilin(type::String = "c2d"; Ts::Union{Real,Missing} = missing, Tsi::Union{Real,Missing} = missing, 
+function rtfbilin(type::String = "c2d"; T::Type = Float64, Ts::Union{Real,Missing} = missing, Tsi::Union{Real,Missing} = missing, 
                   prewarp_freq::Real = 0,  a::Number = 1, b::Number = 0, c::Number = 0, d::Number = 1 )   
-    s = rtf('s'); 
+    T1 = T <: BlasFloat ? T : promote_type(Float64,T)     
+    s = rtf(T1,'s'); 
     type = lowercase(type)
     if type == "c2d" || type == "cayley" 
         ismissing(Ts) && (Ts = -1)
-        z = rtf('z',Ts = Ts)
+        z = rtf(T1,'z',Ts = Ts)
         g = (z-1)/(z+1); ginv = (s+1)/(-s+1)
     elseif type == "d2c"
         ismissing(Tsi) && (Tsi = -1)
-        z = rtf('z',Ts = Tsi);
+        z = rtf(T1,'z',Ts = Tsi);
         g = (s+1)/(-s+1); ginv = (z-1)/(z+1);
     elseif type ==  "tustin" 
         ismissing(Ts) && (Ts = 2) 
         Ts > 0 || error("sampling time must be positive") 
-        z = rtf('z',Ts = Ts);
+        z = rtf(T1,'z',Ts = Ts);
         prewarp_freq == 0 ? t = Ts : t = 2*tan(prewarp_freq*Ts/2)/prewarp_freq 
         g = (2*z-2)/(t*z+t); ginv = (t*s+2)/(-t*s+2);
     elseif type ==  "euler" 
         ismissing(Ts) && (Ts = 1) 
         Ts > 0 || error("sampling time must be positive") 
-        z = rtf('z',Ts = Ts);
+        z = rtf(T1,'z',Ts = Ts);
         g = (z-1)/Ts; ginv = Ts*s+1;
     elseif type ==  "beuler" 
         ismissing(Ts) && (Ts = 1) 
         Ts > 0 || error("sampling time must be positive") 
-        z = rtf('z',Ts = Ts);
+        z = rtf(T1,'z',Ts = Ts);
         g = (z-1)/(Ts*z); ginv = 1/(-Ts*s+1);
     elseif type ==  "lft" || type ==  "moebius"
         c == 0 && d == 0 &&  error("the denominator of g must be nonzero")
@@ -620,14 +659,14 @@ function rtfbilin(type::String = "c2d"; Ts::Union{Real,Missing} = missing, Tsi::
         if Ts == 0
             g = (a*s+b)/(c*s+d) 
         else
-            z = rtf('z',Ts = Ts)
+            z = rtf(T1,'z',Ts = Ts)
             g = (a*z+b)/(c*z+d) 
         end
         ismissing(Tsi) && (Tsi = 0)
         if Tsi == 0
             ginv = (d*s-b)/(-c*s+a)
        else
-            z = rtf('z',Ts = Tsi)
+            z = rtf(T1,'z',Ts = Tsi)
             ginv = (d*z-b)/(-c*z+a)
         end
     else

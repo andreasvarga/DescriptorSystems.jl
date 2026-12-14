@@ -128,22 +128,17 @@ end
 #     return DescriptorStateSpace{T}(A, E, B, C, D, Ts)
 # end
 function hcat(SYS1::DSTYPE{T1}, SYS2::DSTYPE{T2}) where {T1<:Number, T2<:Number}
-#function hcat(SYS1 :: DescriptorStateSpace, SYS2 :: DescriptorStateSpace)
     ny = SYS1.ny
     ny == size(SYS2, 1) ||  error("The systems must have the same output dimension")
-    #T = promote_type(eltype(SYS1), eltype(SYS2))
     T = promote_type(T1, T2)
-    #TE = promote_type(TE1, TE2)
     TE1 = typeof(SYS1.E)
     TE2 = typeof(SYS2.E)
     TE = promote_Etype(T, TE1, TE2)
     Ts = promote_Ts(SYS1.Ts, SYS2.Ts) 
 
     A = blockdiag(T.(SYS1.A), T.(SYS2.A))
-  
     local E::TE
     if SYS1.E === I && SYS2.E === I 
-    #if SYS1.E == I && SYS2.E == I 
         E = I 
     elseif SYS1.E == I || SYS2.E == I 
         blockdims = [size(SYS1.A,1), size(SYS2.A,1)]
@@ -154,7 +149,6 @@ function hcat(SYS1::DSTYPE{T1}, SYS2::DSTYPE{T2}) where {T1<:Number, T2<:Number}
     B = blockdiag(T.(SYS1.B), T.(SYS2.B))
     C = [ T.(SYS1.C) T.(SYS2.C)]
     D = [ T.(SYS1.D) T.(SYS2.D)]
-    #return DescriptorStateSpace{T}(A, E, B, C, D, Ts)
     if issparse(A)
        return SparseDescriptorStateSpace{T}(A, E, B, C, D, Ts)
     else

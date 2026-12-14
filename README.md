@@ -55,7 +55,7 @@ Many of the functions implement the computational procedures described in Chapte
 
 This book provides additional information on the mathematical background on rational matrices and descriptor systems, and gives detailed descriptions of most of the underlying procedures.
 
-The current version of the package is generic covering dense matrix models over both standard `BlasFloat` data as well as various extended precision such as `BigFloat`, `MultiFloats`, etc.The following categories of functions are included:
+The current version of the package is generic covering dense and sparse matrix models over both standard `BlasFloat` data as well as various extended precision such as `BigFloat`, `MultiFloats`, etc. The following categories of functions are included:
 
 * Building descriptor system state-space models
 

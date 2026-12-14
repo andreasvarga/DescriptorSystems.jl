@@ -4,9 +4,12 @@ using DescriptorSystems
 using LinearAlgebra
 using Polynomials
 using Test
+using SparseArrays
+using JLD2
 using GenericLinearAlgebra
 using GenericSchur
 using ExponentialUtilities
+using PureKLU
 
 println("Test_timeresp")
 
@@ -234,6 +237,84 @@ sysc = dss(a,e,b,c,d);
 
 @time y1, tout1, x1 = stepresp(sysc, 10; x0, timesteps = 10, ustep = u0, state_history = true)
 @test norm(y-y1,Inf) < 1.e-7 
+
+
+# sparse models 
+cd(joinpath(pkgdir(DescriptorSystems), "test"))
+A, E, B, C, D = load("mirror315.jld2","A","E","B","C","D");
+sysc = dss(A-0.0001*E,E,B,C,D);
+syscs = dss(sparse(A-0.0001*E),sparse(E),sparse(B),sparse(C),sparse(D));
+# test for nonzero u0
+x0 = rand(315); u0 = rand(2); Ts = .1;
+@time sysd, xd0, Mx, Mu, Mx0 = c2d(sysc,.1,"Tustin"; standard = false, x0, u0, state_mapping = true); 
+@time sysd1, xd01, Mx1, Mu1, Mx01 = c2d(sysc,.1,"Tustin"; standard = true, x0, u0, state_mapping = true); 
+@test iszero(sysd-sysd1) && sysd.E*Mx1 ≈ Mx && sysd.E*Mu1 ≈ Mu && Mx01 ≈ Mx0 && sysd.E*x0 + Mx01*u0 ≈ xd01 && xd0 ≈ x0+Mx0*u0 
+@time sysds, xd0s, Mxs, Mus, Mx0s = c2d(syscs,.1; x0, u0, state_mapping = true); 
+@test all(dssdata(sysd) .≈ dssdata(sysds)) && xd0 ≈ xd0s && Mx == Mxs && Mu ≈ Mus && Mx0s ≈ Mx0
+
+syscb = dss(dssdata(BigFloat,sysc)...);
+syscsb = dss(dssdata(BigFloat,syscs)...);
+x0b = big.(x0); u0b = big.(u0);
+@time sysdb, xd0b, Mxb, Mub, Mx0b = c2d(syscb,.1,"Tustin"; standard = false, x0 = x0b, u0 = u0b, state_mapping = true); 
+@time sysd1b, xd01b, Mx1b, Mu1b, Mx01b = c2d(syscb,.1,"Tustin"; standard = true, x0 = x0b, u0 = u0b, state_mapping = true); 
+@test evalfr(sysdb,1) ≈ evalfr(sysd1b,1) && sysdb.E*Mx1b ≈ Mxb && sysdb.E*Mu1 ≈ Mu && Mx01b ≈ Mx0b  && sysdb.E*x0b + Mx01b*u0b ≈ xd01b && xd0b ≈ x0b+Mx0b*u0b 
+@time sysdsb, xd0sb, Mxsb, Musb, Mx0sb = c2d(syscsb,.1; x0 = x0b, u0 = u0b, state_mapping = true); 
+@test all(dssdata(sysdb) .≈ dssdata(sysdsb)) && xd0b ≈ xd0sb && Mxb == Mxsb && Mub ≈ Musb && Mx0b ≈ Mx0sb 
+
+
+# test for u0 = 0
+@time sysd, xd0, Mx, Mu, Mx0 = c2d(sysc,.1,"Tustin"; standard = false, x0, state_mapping = true); 
+@time sysd1, xd01, Mx1, Mu1, Mx01 = c2d(sysc,.1,"Tustin"; standard = true, x0, state_mapping = true); 
+@time sysds, xd0s, Mxs, Mus, Mx0s = c2d(syscs,.1; x0, state_mapping = true); 
+
+@time y, tout, x = stepresp(sysd, 10; x0 = xd0, ustep = u0, state_history = true);
+@time y1, tout1, x1 = stepresp(sysd1, 10; x0 = xd01, ustep = u0, state_history = true);
+@time ys, touts, xs = stepresp(sysds, 10; x0 = xd0s, ustep = u0, state_history = true);
+@test y ≈ ys && x ≈ xs && y1 ≈ ys  
+
+@time sysdb, xd0b, Mxb, Mub, Mx0b = c2d(syscb,.1,"Tustin"; standard = false, x0 = x0b, state_mapping = true); 
+@time sysd1b, xd01b, Mx1b, Mu1b, Mx01b = c2d(syscb,.1,"Tustin"; standard = true, x0 = x0b, state_mapping = true); 
+@time sysdsb, xd0sb, Mxsb, Musb, Mx0sb = c2d(syscsb,.1; x0 = x0b, state_mapping = true); 
+
+@time yb, toutb, xb = stepresp(sysdb, 10; x0 = xd0b, ustep = u0b, state_history = true);
+@time y1b, tout1b, x1b = stepresp(sysd1b, 10; x0 = xd01b, ustep = u0b, state_history = true);
+@time ysb, toutsb, xsb = stepresp(sysdsb, 10; x0 = xd0sb, ustep = u0b, state_history = true);
+@test yb ≈ ysb && xb ≈ xsb && y1b ≈ ysb  
+
+@time y1, tout1, x1 = stepresp(sysc, 10; meth = "tustin", x0, timesteps = 100, ustep = u0, state_history = true)
+@time y1s, tout1s, x1s = stepresp(syscs, 10; x0, timesteps = 100, ustep = u0, state_history = true)
+@time y1z, tout1z, x1z = stepresp(sysc, 10; meth = "zoh", x0, timesteps = 100, ustep = u0, state_history = true)
+@test y1 ≈ y1s && x1 ≈ x1s && y1 ≈ y1z && x1 ≈ x1z
+
+@time y2, tout2, x2 = stepresp(syscb, big(10); meth = "tustin", x0 = x0b, timesteps = 100, ustep = u0b, state_history = true);
+@time y2s, tout2s, x2s = stepresp(syscsb, big(10); x0 = x0b, timesteps = 100, ustep = u0b, state_history = true);
+# @time y2z, tout2z, x2z = stepresp(syscb, big(10); meth = "zoh", x0 = x0b, timesteps = 100, ustep = u0b, state_history = true);
+@test y2 ≈ y2s && x2 ≈ x2s # && norm(y2-y2z,Inf) < 1.e-7 && norm(x2 - x2z,Inf) < 1.e-7 
+
+ustep = ones(length(tout1),2);
+@time y1, tout1, x1 = timeresp(sysc, ustep, tout1, x0; interpolation = "tustin", state_history = true)
+@time y1s, tout1s, x1s = timeresp(syscs, ustep, tout1, x0; state_history = true)
+@time y1z, tout1z, x1z = timeresp(sysc, ustep, tout1, x0; interpolation = "zoh", state_history = true)
+@test y1 ≈ y1s && x1 ≈ x1s && y1 ≈ y1z && x1 ≈ x1z
+
+ut = ustep + [sin.(tout1) cos.(tout1)]
+@time y1, tout1, x1 = timeresp(sysc, ut, tout1, x0; interpolation = "tustin", state_history = true)
+@time y1s, tout1s, x1s = timeresp(syscs, ut, tout1, x0; state_history = true)
+@time y1z, tout1z, x1z = timeresp(sysc, ut, tout1, x0; interpolation = "zoh", state_history = true)
+@test y1 ≈ y1s && x1 ≈ x1s && norm(y1 - y1z,Inf) < 1.e-5 && norm(x1 - x1z,Inf) < 1.e-5
+
+ustepb = ones(BigFloat,length(tout2),2);
+@time y1b, tout1b, x1b = timeresp(syscb, ustepb, tout2, x0b; interpolation = "tustin", state_history = true)
+@time y1sb, tout1sb, x1sb = timeresp(syscsb, ustepb, tout2, x0b; state_history = true)
+# @time y1zb, tout1zb, x1zb = timeresp(syscb, ustepb, tout2, x0b; interpolation = "zoh", state_history = true)
+@test y1b ≈ y1sb && x1b ≈ x1sb # && norm(y1b - y1zb,Inf) < 1.e-5 && norm(x1b - x1zb,Inf) < 1.e-5
+
+utb = ustepb + [sin.(tout2) cos.(tout2)]
+@time y1b, tout1b, x1b = timeresp(syscb, utb, tout2, x0b; interpolation = "tustin", state_history = true)
+@time y1sb, tout1sb, x1sb = timeresp(syscsb, utb, tout2, x0b; state_history = true)
+# @time y1zb, tout1zb, x1zb = timeresp(syscb, utb, tout2, x0b; interpolation = "zoh", state_history = true)
+@test y1b ≈ y1sb && x1b ≈ x1sb # && norm(y1b - y1zb,Inf) < 1.e-5 && norm(x1b - x1zb,Inf) < 1.e-5
+
 
 end # stepresp    
 

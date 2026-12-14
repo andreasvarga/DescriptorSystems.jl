@@ -31,20 +31,44 @@ function gnrank(sys::DSTYPEX; fastrank = true, atol::Real = 0, atol1::Real = ato
     sys.nx == 0 && (return rank(sys.D; atol = atol1, rtol))             
     return max(0,sprank(dssdata(sys)..., atol1 = atol1, atol2 = atol2, rtol = rtol, fastrank = fastrank) - sys.nx)
 end
-function gnrank(sys::SparseDescriptorStateSpace; fastrank = true, atol::Real = 0, atol1::Real = atol, atol2::Real = atol, 
-                rtol::Real = (max(sys.nx,sys.nu,sys.ny)*eps(real(float(one(eltype(sys.A))))))*iszero(min(atol1,atol2))) 
-    sys.nx == 0 && (return rank(Matrix(sys.D); atol = atol1, rtol))             
-    if sys.E == I 
-       nrmA = opnorm(sys.A,1)
-       scale = max(nrmA,1)*rand()
-       nrmM = max(nrmA, opnorm(sys.B,1), opnorm(sys.C,Inf), opnorm(sys.D,1))
-       return rank([sys.A+scale*sys.E sys.B; sys.C sys.D], tol = max(atol1,atol2) + nrmM*rtol) - sys.nx
+function gnrank(sys::SparseDescriptorStateSpace{T},fval::Union{Real,Missing} = missing; fastrank = true, atol::Real = 0, atol1::Real = atol, atol2::Real = atol, 
+                rtol::Real = (max(sys.nx,sys.nu,sys.ny)*eps(real(float(one(T)))))*iszero(min(atol1,atol2))) where {T} 
+    sys.nx == 0 && (return rank(Matrix(sys.D); atol = atol1, rtol))   
+    if ismissing(fval)
+       if !(T <: BlasFloat)
+          if sys.Ts == 0
+             val =  im*rand() 
+          else
+             val = exp(im*rand()*pi/abs(sys.Ts)) 
+          end
+       end
     else
-       nrmN = opnorm(sys.E,1)
-       nrmM = max(opnorm(sys.A,1), opnorm(sys.B,1), opnorm(sys.C,Inf), opnorm(sys.D,1))
-       nrmN == zero(nrmN) && (return rank([sys.A sys.B; sys.C sys.D], tol = max(atol1,atol2) + nrmM*rtol) - sys.nx)
-       scale = nrmM/nrmN*rand()
-       return rank([sys.A+scale*sys.E sys.B; sys.C sys.D], tol = max(atol1,atol2) + nrmM*rtol) - sys.nx
+       if sys.Ts == 0
+          val =  im*fval
+       else
+          val = exp(im*fval*pi/abs(sys.Ts)) 
+       end
+    end   
+
+    if sys.E == I 
+       if T <: BlasFloat 
+          nrmA = opnorm(sys.A,1)
+          scale = max(nrmA,1)*abs(val)
+          nrmM = max(nrmA, opnorm(sys.B,1), opnorm(sys.C,Inf), opnorm(sys.D,1))
+          return rank([sys.A+scale*sys.E sys.B; sys.C sys.D], tol = max(atol1,atol2) + nrmM*rtol) - sys.nx
+       else
+          return rank(cat(ones(T,1,1), evalfr(sys,val); dims=(1, 2)); atol, rtol)-1
+       end
+    else
+       if T <: BlasFloat 
+          nrmN = opnorm(sys.E,1)
+          nrmM = max(opnorm(sys.A,1), opnorm(sys.B,1), opnorm(sys.C,Inf), opnorm(sys.D,1))
+          nrmN == zero(nrmN) && (return rank([sys.A sys.B; sys.C sys.D], tol = max(atol1,atol2) + nrmM*rtol) - sys.nx)
+          scale = nrmM/nrmN*rand()
+          return rank([sys.A+scale*sys.E sys.B; sys.C sys.D], tol = max(atol1,atol2) + nrmM*rtol) - sys.nx
+       else
+          return rank(cat(ones(T,1,1), evalfr(sys,val); dims=(1, 2)); atol, rtol)-1
+       end
     end
 end
 
@@ -407,10 +431,16 @@ function isregular(SYS::DSTYPEX{T}; atol::Real = zero(float(real(T))), atol1::Re
     rcond(SYS.E) > SYS.nx*epsm && (return true)
     return MatrixPencils.isregular(SYS.A, SYS.E, atol1 = atol1, atol2 = atol2, rtol = rtol )
 end
-function isregular(SYS::SparseDescriptorStateSpace{T}; atol::Real = zero(float(real(T))), atol1::Real = atol, atol2::Real = atol, 
+function isregular(SYS::SparseDescriptorStateSpace{T}, scale::Union{Real,Missing} = missing; atol::Real = zero(float(real(T))), atol1::Real = atol, atol2::Real = atol, 
     rtol::Real = SYS.nx*eps(real(float(one(T))))*iszero(min(atol1,atol2))) where T
     SYS.E == I && (return true)
-    return isregular(SYS.A, SYS.E, tol = rtol )
+    if T <: BlasFloat
+       return isregular(SYS.A, SYS.E, tol = rtol )
+    else
+       ismissing(scale) && (scale = opnorm(SYS.A,1)/opnorm(SYS.E,1)*rand())
+       F = _sparse_lu(SYS.A+scale*SYS.E)
+       return rcond(UpperTriangular(F.U)) > SYS.nx*eps(float(real(T))) 
+    end
 end
 
 """
@@ -692,6 +722,7 @@ _References:_
 """   
 function gh2norm(sys::Union{DescriptorStateSpaceExt,SparseDescriptorStateSpace}; 
                  abstol = 1e-12, reltol = 0, maxiter = 100, shifts = missing, nshifts = 6, cyclic = false)  
+         R = plyapdi(sys.A', sys.E', sys.C'; abstol, reltol, maxiter, shifts, nshifts, cyclic)[1]
    try 
       if sys.Ts != 0
          R = plyapdi(sys.A', sys.E', sys.C'; abstol, reltol, maxiter, shifts, nshifts, cyclic)[1]

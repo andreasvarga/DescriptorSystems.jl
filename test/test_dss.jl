@@ -6,6 +6,8 @@ using Polynomials
 using SparseArrays
 using Measurements
 using Test
+using GenericLinearAlgebra
+using PureKLU
 
 
 println("Test_dss")
@@ -257,15 +259,18 @@ catch
 end
 
 # some tests involving the new DescriptorStateSpace structure
-
-t = rand(3,3)
-sys = dss(UpperHessenberg(t), UpperTriangular(t),LowerTriangular(t),Diagonal(t),0)
+for Ts in (0,1)
+for Ty in (Float64, ComplexF64, BigFloat, Complex{BigFloat})
+t = rand(Ty,3,3)
+sys = dss(UpperHessenberg(t), UpperTriangular(t),LowerTriangular(t),Diagonal(t),0; Ts)
 @test istriu(sys.A,-1) && istriu(sys.E) && istril(sys.B) && isdiag(sys.C) && iszero(sys.D)
 @test iszero(sys-sys)
 
-ssys = dss(sparse(sys.A),sparse(sys.E),sparse(sys.B),sparse(sys.C),sparse(sys.D))
+ssys = dss(sparse(sys.A),sparse(sys.E),sparse(sys.B),sparse(sys.C),sparse(sys.D); Ts)
 @test istriu(ssys.A,-1) && istriu(ssys.E) && istril(ssys.B) && isdiag(ssys.C) && iszero(ssys.D)
-@test iszero(ssys-ssys)
+@test iszero(ssys-ssys,rtol=sqrt(eps(real(Ty))))
+end
+end
 
 ρ1 = measurement(0, 0.25); ρ2 = measurement(0, 0.25);
 # build uncertain state matrix A(p)

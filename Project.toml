@@ -1,6 +1,6 @@
 name = "DescriptorSystems"
 uuid = "a81e2ce2-54d1-11eb-2c75-db236b00f339"
-version = "1.6.0"
+version = "2.0.0"
 authors = ["Andreas Varga <varga.andreas@gmail.com>"]
 
 [deps]
@@ -14,22 +14,25 @@ SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 [weakdeps]
 ExponentialUtilities = "d4d017d3-3776-5f7e-afef-a10c40355c18"
 SLICOT_jll = "545525a2-e20e-568b-b87f-b40a06098995"
+PureKLU = "0c0d3e7f-3a8b-4f7e-b6f1-9a4d2e7c1f01"
 
 [extensions]
 DescriptorSystemsExponentialUtilitiesExt = "ExponentialUtilities"
 DescriptorSystemsSLICOTExt = "SLICOT_jll"
+DescriptorSystemsPureKLUExt = "PureKLU"
 
 [compat]
 BandedMatrices = "1.9"
 ExponentialUtilities = "1.31, 1.38"
 GenericLinearAlgebra = "0.3"
-GenericSchur = "0.5"
+GenericSchur = "0.5, 0.6"
 JLD2 = "0.5"
 LinearAlgebra = "1"
 MatrixEquations = "2.5, 3.0"
 MatrixPencils = "1.9, 2.0"
 Measurements = "2.11"
 Polynomials = "4"
+PureKLU = "1.6"
 Random = "1"
 SLICOT_jll = "5.8, 5.9"
 SparseArrays = "1"
@@ -45,4 +48,4 @@ Measurements = "eff96d63-e80a-5855-80a2-b1b0885c5ab7"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
-test = ["BandedMatrices", "ExponentialUtilities", "GenericSchur", "GenericLinearAlgebra", "JLD2", "Measurements", "SLICOT_jll","Test"]
+test = ["BandedMatrices", "ExponentialUtilities", "GenericSchur", "GenericLinearAlgebra", "JLD2", "Measurements", "PureKLU", "SLICOT_jll","Test"]

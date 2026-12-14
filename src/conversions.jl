@@ -72,7 +72,7 @@ end
 """
     c2d(sysc::DescriptorStateSpace, Ts, meth = "zoh"; x0, u0, standard = true, fast = true, prewarp_freq = freq, 
                state_mapping = false, simple_infeigs = true, 
-               atol = 0, atol1 = atol, atol2 = atol, rtol = n*ϵ) -> (sysd, xd0, Mx, Mu)
+               atol = 0, atol1 = atol, atol2 = atol, rtol = n*ϵ) -> (sysd, xd0, Mx, Mu, Mx0)
 
 Compute for the continuous-time descriptor system `sysc = (A-sE,B,C,D)` with the proper 
 transfer function matrix `Gc(λ)` and for a sampling time `Ts`, the corresponding discretized
@@ -87,6 +87,8 @@ indicates that possible uncontrollable or unobservable
 higher order infinite generalized eigenvalues of the pair `(A,E)` are present and have to be removed. 
 `xd0` is the mapped initial condition of the state of the discrete-time system `sysd` determined from the 
 initial conditions of the state `x0` and input `u0` of the continuous-time system `sysc`. 
+The matrix `Mx0` achieves `xd0 = x0 + Mx0*u0`, if `standard = false`,  
+`xd0 = (E-Ts/2*A)*x0 + Mx0*u0`, if `standard = true`.
 The keyword argument `state_mapping = true` specifies the option to compute the state mapping matrices `Mx` and `Mu` such that 
 the values `xc(t)` and `xd(t)` of the system state vectors of the continuous-time system `sysc` and of the discrete-time system
 `sysd`, respectively, and of the input vector `u(t)` are related as `xc(t) = Mx*xd(t)+Mu*u(t)`.   
@@ -116,7 +118,7 @@ The default relative tolerance is `n*ϵ`, where `n` is the order of the square m
 The keyword argument `atol` can be used to simultaneously set `atol1 = atol` and `atol2 = atol`. 
 """
 function c2d(sysc::DescriptorStateSpace{T}, Ts::Real, meth::String = "zoh"; simple_infeigs::Bool = true,
-             x0::Vector = zeros(T,sysc.nx), u0::Vector = zeros(T,sysc.nu), state_mapping::Bool = false, 
+             x0::AbstractVector = zeros(T,sysc.nx), u0::AbstractVector = zeros(T,sysc.nu), state_mapping::Bool = false, 
              prewarp_freq::Real = 0, standard::Bool = true, fast::Bool = true, 
              atol::Real = zero(float(real(T))), atol1::Real = atol, atol2::Real = atol, 
              rtol::Real = sysc.nx*eps(real(float(one(T))))*iszero(min(atol1,atol2))) where T
@@ -130,9 +132,9 @@ function c2d(sysc::DescriptorStateSpace{T}, Ts::Real, meth::String = "zoh"; simp
     length(x0) == n || error("initial state vector and system state vector dimensions must coincide")
     length(u0) == m || error("initial input vector and system input vector dimensions must coincide")
 
-    state_mapping || ( Mx = nothing; Mu = nothing)
+    state_mapping || ( Mx = nothing; Mu = nothing; Mx0 = nothing)
     # quick exit in constant case  
-    n == 0 && (return dss(sysc.D; Ts), x0, state_mapping ? zeros(T1,0,0) : Mx, state_mapping ? zeros(T1,0,m) : Mu)
+    n == 0 && (return dss(sysc.D; Ts), T1.(x0), state_mapping ? zeros(T1,0,0) : Mx, state_mapping ? zeros(T1,0,m) : Mu, state_mapping ? zeros(T1,0,m) : Mx0)
 
     meth = lowercase(meth)
 
@@ -145,41 +147,26 @@ function c2d(sysc::DescriptorStateSpace{T}, Ts::Real, meth::String = "zoh"; simp
           x0 = copy(xt0)
           A, _, B, C, D = dssdata(T1,syscr)
           n, m = size(B) 
-         # if rcond(sysc.E) >= n*eps(float(real(T1)))
-         #     # E invertible
-         #     A, E, B, C, D = dssdata(T1,sysc)
-         #     F = lu!(E)
-         #     # get rid of E matrix
-         #     ldiv!(F,A); ldiv!(F,B)
-         #     state_mapping && (Mx = I; Mu = zeros(T1,n,m))
-         #  else
-         #     # E singular
-         #     syscr, xt0, Mx, Mu = dss2ss(sysc, x0; state_mapping, simple_infeigs, fast, atol1, atol2, rtol) 
-         #     isnothing(Mx) && (state_mapping = false)
-         #     state_mapping && norm(Mx*xt0+Mu*u0-x0,Inf) >= eps(norm(x0,Inf)*100) && (@warn "Inconsistent initial state")
-         #     x0 = copy(xt0)
-         #     A, _, B, C, D = dssdata(syscr)
-         #     n, m = size(B) 
-         #  end
+          state_mapping && (Mx0 = zeros(T1,n,m))
        else
           A, _, B, C, D = dssdata(T1,sysc)
-          state_mapping && (Mx = I; Mu = zeros(T1,n,m))
+          state_mapping && (Mx = I; Mu = zeros(T1,n,m); Mx0 = zeros(T1,n,m))
        end
        m = size(D,2)
        if meth == "zoh"
           G = exp([ rmul!(A,Ts) rmul!(B,Ts); zeros(T1,m,n+m)])
-          return (dss(view(G,1:n,1:n), view(G,1:n,n+1:n+m), C, D; Ts), x0, Mx, Mu)
+          return (dss(view(G,1:n,1:n), view(G,1:n,n+1:n+m), C, D; Ts), x0, Mx, Mu, Mx0)
        elseif meth == "foh"
           G = exp([ rmul!(A,Ts) rmul!(B,Ts) zeros(T1,n,m); zeros(T1,m,n+m) 1/Ts*I; zeros(T1,m,n+2m)])
           Ad = view(G,1:n,1:n)
           G1 = view(G,1:n,n+1:n+m)
           G2 = view(G,1:n,n+m+1:n+2m)
           # discrete to continuous state map Mx = M1 Mu = Mu+Mx*G2
-          state_mapping && mul!(Mu, Mx, G2, ONE, ONE) 
-          return (dss(Ad, G1+(Ad-I)*G2, C, D+C*G2; Ts), x0-G2*u0, Mx, Mu)
+          state_mapping && (mul!(Mu, Mx, G2, ONE, ONE); Mx0 = -G2) 
+          return (dss(Ad, G1+(Ad-I)*G2, C, D+C*G2; Ts), x0-G2*u0, Mx, Mu, Mx0)
        else # meth == "impulse"
          G = exp(rmul!(A,Ts))
-         return (dss(G, G*B, C, C*B; Ts), x0, Mx, Mu)
+         return (dss(G, G*B, C, C*B; Ts), x0, Mx, Mu, Mx0)
        end
     elseif meth == "tustin"
        A, E, B, C, D = dssdata(T1,sysc)
@@ -192,60 +179,28 @@ function c2d(sysc::DescriptorStateSpace{T}, Ts::Real, meth::String = "zoh"; simp
           Ad = rdiv!(E+t/2*A,F)    # Ad = (E + A*T/2)/(E - A*T/2)
           Bd = E*X                 # Bd = E * (E - A*T/2) \ B*T
           mul!(D,C,X,0.5,1)        # Dd = D + C*(E - A*T/2)\B*(T/2) = D + C*X/2
-          rdiv!(C,F)               # Cd = C/(E - A*T/2)
-          xd0 -= (X*u0)/2          # xd0 = (E - A*T/2)*x0 - (E - A*T/2)\B*(T/2)*u0 = (E - A*T/2)*x0 - X*u0/2
-          state_mapping && ( Mx = inv(F); Mu = copy(ldiv!(F,X/2)))
-          return (dss(Ad, Bd, C, D; Ts), xd0, Mx, Mu)
+          rdiv!(C,F)               # Cd = C/(E - A*T/2)         
+          state_mapping && ( Mx = inv(F); Mu = copy(ldiv!(F,X/2)); Mx0 = -X/2)
+          xd0 -= X*(u0/2)          # xd0 = (E - A*T/2)*x0 - (E - A*T/2)\B*(T/2)*u0 = (E - A*T/2)*x0 - X*u0/2
+          return (dss(Ad, Bd, C, D; Ts), xd0, Mx, Mu, Mx0)
        else
           Ed = E-t/2*A              # Ed = E - A*T/2 
           X = Ed\(B*t)              # X = (E - A*T/2)\B*T 
           mul!(D,C,X,0.5,1.)        # Dd = D + (T/2)*C*(E - A*T/2)\B = D + C*X/2
           Ad = E+t/2*A              # Ad = E + A*T/2;  Cd = C
           Bd = E*X                  # Bd = E * (E - A*T/2) \ B*T
-          xd0 = x0 - (X*u0)/2       # xd0 = x0 - (E - A*T/2)\B*(T/2)*u0 = x0 - X*u0/2
-          state_mapping && ( Mx = I; Mu = X/2)
-          return (dss(Ad, Ed, Bd, C, D; Ts), xd0, Mx, Mu)
+          state_mapping && ( Mx = I; Mu = X/2; Mx0 = -Mu)
+          xd0 = x0 - X*(u0/2)       # xd0 = x0 - (E - A*T/2)\B*(T/2)*u0 = x0 - X*u0/2
+          return (dss(Ad, Ed, Bd, C, D; Ts), xd0, Mx, Mu, Mx0)
        end
     else
        error("no such method")
     end                        
     # end C2D
 end
-# function Base.exp(A::AbstractMatrix{T}) where {T} 
-#    error(" exp not available for $T type data")
-#    Tw = T <: Complex ? ComplexF64 : Float64
-#    return T.(exp(Tw.(A)))
-# end
-# function LinearAlgebra.exp!(A::AbstractMatrix{T}) where {T}
-#     if T <: LinearAlgebra.BlasFloat
-#         # Call the existing LinearAlgebra implementation for BlasFloat matrices
-#         #return invoke(exp, Tuple{AbstractMatrix}, A)
-#         return invoke(exp!, Tuple{AbstractArray{T, 2}} where {T}, A)    
-#     else
-#         return exponential!(A)
-#         #error(" exp not available for $T type data")
-#     end
-#     return #_matrix_exp_non_blas(A)
-# end
-# function _exp_non_blas!(A::AbstractMatrix{T}) where {T}
-#     if isdefined(Main, :ExponentialUtilities)
-#         mod = getfield(Main, :ExponentialUtilities)
-#         @show mod
-#         return Base.invokelatest(getfield(mod, :exponential!), A)
-#     end
-#     throw(MethodError(LinearAlgebra.exp!, (A,)))
-# end
-
-# function LinearAlgebra.exp!(A::AbstractMatrix{T}) where {T}
-#     if T <: LinearAlgebra.BlasFloat
-#         return invoke(exp!, Tuple{AbstractMatrix}, A)
-#     end
-#     return _exp_non_blas!(A)
-# end
-
 """
     c2d(sysc::SparseDescriptorStateSpace, Ts; x0, u0, prewarp_freq = freq, 
-               state_mapping = false) -> (sysd, xd0, Mx, Mu)
+               state_mapping = false) -> (sysd, xd0, Mx, Mu, Mx0)
 
 Compute for the sparse continuous-time descriptor system `sysc = (A-sE,B,C,D)` with the proper 
 transfer function matrix `Gc(λ)` and for a sampling time `Ts`, the corresponding discretized
@@ -253,6 +208,7 @@ descriptor system `sysd = (Ad-zEd,Bd,Cd,Dd)` with the transfer function matrix `
 corresponding to the Tustin's discretization. 
 `xd0` is the mapped initial condition of the state of the discrete-time system `sysd` determined from the 
 initial conditions of the state `x0` and input `u0` of the continuous-time system `sysc`. 
+The matrix `Mx0` achieves `xd0 = x0 + Mx0*u0`. 
 The keyword argument `state_mapping = true` specifies the option to compute the state mapping matrices `Mx` and `Mu` such that 
 the values `xc(t)` and `xd(t)` of the system state vectors of the continuous-time system `sysc` and of the discrete-time system
 `sysd`, respectively, and of the input vector `u(t)` are related as `xc(t) = Mx*xd(t)+Mu*u(t)`.   
@@ -264,8 +220,8 @@ The Tustin transformation (also known as trapezoidal integration) is employed. I
 
 """
 function c2d(sysc::SparseDescriptorStateSpace{T}, Ts::Real;
-             x0::Vector = zeros(T,sysc.nx), u0::Vector = zeros(T,sysc.nu), state_mapping::Bool = false, 
-             prewarp_freq::Real = 0) where {T}
+             x0::AbstractVector = zeros(T,sysc.nx), u0::AbstractVector = zeros(T,sysc.nu), state_mapping::Bool = false, 
+             prewarp_freq::Real = real(zero(T))) where {T}
 
    sysc.Ts == 0 || error("c2d can not be applied to a discrete-time system")
    Ts > 0 || error("the sampling time Ts must be positive")
@@ -274,20 +230,20 @@ function c2d(sysc::SparseDescriptorStateSpace{T}, Ts::Real;
    m = sysc.nu
    length(x0) == n || error("initial state vector and system state vector dimensions must coincide")
    length(u0) == m || error("initial input vector and system input vector dimensions must coincide")
-   state_mapping || ( Mx = nothing; Mu = nothing)
+   state_mapping || ( Mx = nothing; Mu = nothing; Mx0 = nothing)
    # quick exit in constant case  
-   n == 0 && (return dss(sysc.D; Ts), x0, state_mapping ? zeros(T1,0,0) : Mx, state_mapping ? zeros(T1,0,m) : Mu)
+   n == 0 && (return dss(sysc.D; Ts), T1.(x0), state_mapping ? zeros(T1,0,0) : Mx, state_mapping ? zeros(T1,0,m) : Mu, state_mapping ? zeros(T1,0,m) : Mx0)
 
    A, E, B, C, D = dssdata(T1,sysc)
    prewarp_freq == 0 ? t = Ts : t = 2*tan(prewarp_freq*Ts/2)/prewarp_freq 
-   Ed = E-t/2*A              # Ed = E - A*T/2 
-   X = Ed\Matrix(B*t)        # X = (E - A*T/2)\B*T 
-   mul!(D,C,X,0.5,1.)        # Dd = D + (T/2)*C*(E - A*T/2)\B = D + C*X/2
-   Ad = E+t/2*A              # Ad = E + A*T/2;  Cd = C
-   Bd = sparse(E*X)          # Bd = E * (E - A*T/2) \ B*T
-   xd0 = x0 - (X*u0)/2       # xd0 = x0 - (E - A*T/2)\B*(T/2)*u0 = x0 - X*u0/2
-   state_mapping && ( Mx = I; Mu = X/2)
-   return (dss(Ad, Ed, Bd, C, D; Ts), xd0, Mx, Mu)
+   Ed = E-t/2*A               # Ed = E - A*T/2 
+   X = Ed\Matrix(B*t)         # X = (E - A*T/2)\B*T 
+   mul!(D,C,X,T1(0.5),T1(1.)) # Dd = D + (T/2)*C*(E - A*T/2)\B = D + C*X/2
+   Ad = E+t/2*A               # Ad = E + A*T/2;  Cd = C
+   Bd = sparse(E*X)           # Bd = E * (E - A*T/2) \ B*T  
+   xd0 = T1.(x0) - X*(u0/2)   # xd0 = x0 - (E - A*T/2)\B*(T/2)*u0 = x0 - X*u0/2
+   state_mapping && ( Mx = I; Mu = X/2; Mx0 = -Mu)
+   return (dss(Ad, Ed, Bd, C, D; Ts), xd0, Mx, Mu, Mx0)
    # end C2D
 end
 

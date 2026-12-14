@@ -707,6 +707,41 @@ syscs = dss(sparse(A-0.0001*E),sparse(E),sparse(B),sparse(C),sparse(D));
 @time sysr, hsv, info = gbalmr(syscs, balance = true, matchdc = false, atolhsv = 1.e-7, Trsave = true, Tlsave = true);
 @test info.Tl'*syscs.E*info.Tr ≈ I && gh2norm(syscs-sysr) < 1.e-7
 
+syscs1 = gss2ss(syscs)[1];
+@test iszero(ldiv(syscs1,syscs) - I) && iszero(rdiv(syscs1,syscs) - I) && 
+      iszero(ldiv(syscs,syscs1) - I) && iszero(rdiv(syscs,syscs1) - I)
+
+syscs2 = gss2ss(dss(-syscs.A,-syscs.E,-syscs.B,syscs.C,syscs.D))[1];
+@test iszero(ldiv(syscs2,syscs) - I) && iszero(rdiv(syscs2,syscs) - I) && 
+      iszero(ldiv(syscs,syscs2) - I) && iszero(rdiv(syscs,syscs2) - I)
+
+d = Diagonal(randn(syscs.nx))     
+syscs3 = gss2ss(dss(d*syscs.A,d*syscs.E,d*syscs.B,syscs.C,syscs.D))[1];
+@test iszero(ldiv(syscs3,syscs) - I) && iszero(rdiv(syscs3,syscs) - I) && 
+      iszero(ldiv(syscs,syscs3) - I) && iszero(rdiv(syscs,syscs3) - I)
+
+syscs1 = dss2ss(syscs)[1];
+@test iszero(ldiv(syscs1,syscs) - I) && iszero(rdiv(syscs1,syscs) - I) && 
+      iszero(ldiv(syscs,syscs1) - I) && iszero(rdiv(syscs,syscs1) - I)
+
+syscs2 = dss2ss(dss(-syscs.A,-syscs.E,-syscs.B,syscs.C,syscs.D))[1];
+@test iszero(ldiv(syscs2,syscs) - I) && iszero(rdiv(syscs2,syscs) - I) && 
+      iszero(ldiv(syscs,syscs2) - I) && iszero(rdiv(syscs,syscs2) - I)
+
+d = Diagonal(randn(syscs.nx))     
+syscs3 = dss2ss(dss(d*syscs.A,d*syscs.E,d*syscs.B,syscs.C,syscs.D))[1];
+@test iszero(ldiv(syscs3,syscs) - I) && iszero(rdiv(syscs3,syscs) - I) && 
+      iszero(ldiv(syscs,syscs3) - I) && iszero(rdiv(syscs,syscs3) - I)
+
+@time sysr1, hsv1, info1 = gbalmr(syscs1, balance = true, matchdc = false, atolhsv = 1.e-7, Trsave = true, Tlsave = true);
+@test gh2norm(syscs-sysr1) < 1.e-7 && hsv ≈ hsv1
+
+
+# syscsb = dss(dssdata(BigFloat,syscs)...)
+# # this exceptionally work, because E =I and A symmetric
+# @time sysrb, hsvb, infob = gbalmr(syscsb, balance = true, matchdc = false, atolhsv = 1.e-7, Trsave = true, Tlsave = true);
+# @test infob.Tl'*syscsb.E*infob.Tr ≈ I && gh2norm(dss(dssdata(Float64,syscsb-sysrb)...)) < 1.e-7
+
 @time sysr, hsv, info = gbalmr(syscs, balance = true, matchdc = false, atolhsv = 1.e-7, Trsave = true, shifts = info.used_shifts; Tlsave = true);
 @test info.Tl'*syscs.E*info.Tr ≈ I && gh2norm(syscs-sysr) < 1.e-7
 

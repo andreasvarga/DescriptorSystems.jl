@@ -242,3 +242,5 @@ function ginv(sys::DescriptorStateSpace{T}; type::String = "1-2", fast::Bool = t
    return sysinv, info
    #  end GINV
 end
+
+

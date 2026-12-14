@@ -9,6 +9,7 @@ using JLD2
 using GenericLinearAlgebra
 using GenericSchur
 using SLICOT_jll
+using PureKLU
 
 println("Test_analysis")
 @testset "Frequency response" begin
@@ -57,26 +58,29 @@ sys = rdss(10,4,3,disc=true,T = BigFloat);
 @test norm(H,Inf) < 1.e-70
 
 # sparse models
-w = collect(LinRange(.1,100,1000));
-syss = dss(sprand(50,50,0.7),sprand(50,3,.4),sprand(4,50,0.5),sprand(4,3,0.1));
+n = 20
+for Ty in (Float64, ComplexF64, BigFloat, Complex{BigFloat})
+w = collect(LinRange(real(Ty)(1)/10,100,1000))
+syss = dss(sprand(Ty,n,n,0.7),sprand(Ty,n,3,.4),sprand(Ty,4,n,0.5),sprand(Ty,4,3,0.1));
 @time H = freqresp(syss,w);
 @time begin for i = 1:1000 H[:,:,i] -= evalfr(syss,fval=w[i]); end end
 @test norm(H,Inf) < 1.e-5
 
-syss = dss(sprand(50,50,0.7),sprand(50,3,.4),sprand(4,50,0.5),sprand(4,3,0.1),Ts=0.1);
+syss = dss(sprand(Ty,n,n,0.7),sprand(Ty,n,3,.4),sprand(Ty,4,n,0.5),sprand(Ty,4,3,0.1),Ts=0.1);
 @time H = freqresp(syss,w);
 @time begin for i = 1:1000 H[:,:,i] -= evalfr(syss,fval=w[i]); end end
 @test norm(H,Inf) < 1.e-5
 
-syss = dss(sprand(50,50,0.7),sprand(50,50,0.7), sprand(50,3,.4),sprand(4,50,0.5),sprand(4,3,0.1));
+syss = dss(sprand(Ty,n,n,0.7),sprand(Ty,n,n,0.7), sprand(Ty,n,3,.4),sprand(Ty,4,n,0.5),sprand(Ty,4,3,0.1));
 @time H = freqresp(syss,w);
 @time begin for i = 1:1000 H[:,:,i] -= evalfr(syss,fval=w[i]); end end
 @test norm(H,Inf) < 1.e-5
 
-syss = dss(sprand(50,50,0.7),sprand(50,50,0.7),sprand(50,3,.4),sprand(4,50,0.5),sprand(4,3,0.1),Ts=0.1);
+syss = dss(sprand(Ty,n,n,0.7),sprand(Ty,n,n,0.7),sprand(Ty,n,3,.4),sprand(Ty,4,n,0.5),sprand(Ty,4,3,0.1),Ts=0.1);
 @time H = freqresp(syss,w);
 @time begin for i = 1:1000 H[:,:,i] -= evalfr(syss,fval=w[i]); end end
 @test norm(H,Inf) < 1.e-5
+end
 
 end #freqresp
 
@@ -1165,14 +1169,28 @@ cd(joinpath(pkgdir(DescriptorSystems), "test"))
 # alternatively use
 A, E, B, C, D = load("mirror315.jld2","A","E","B","C","D");
 G = dss(A-0.0001I,E,B,C,D);
+Gb = dss(dssdata(BigFloat,G)...);
 Ge = dss(Symmetric(A-0.0001I),Diagonal(E),B,C,D);
 Gs = dss(sparse(A-0.0001I),sparse(E),sparse(B),sparse(C),sparse(D));
+Gsb = dss(dssdata(BigFloat,Gs)...);
 @test gh2norm(G) ≈ gh2norm(Ge) ≈ gh2norm(Gs)
 @test ghanorm(G)[1] ≈ ghanorm(Ge)[1] ≈ ghanorm(Gs)[1]
-@test abs(ghinfnorm(G)[1]-ghinfnorm(Gs,fmin=0)[1]) < 1.e-7
+nrm = ghinfnorm(G)[1]; nrms = ghinfnorm(Gs,fmin=0)[1];
+@test abs(nrm-ghinfnorm(Gs,fmin=0)[1]) < 1.e-7 &&
+      abs(nrms-ghinfnorm(Gsb,fmin=0)[1]) < 1.e-7 
 
-@test gnrank(G-G) == 0 &&  gnrank(Ge-Ge) == 0 &&  gnrank(Ge-Ge) == 0 && gnrank(Gs) == 2
-@test isregular(Gs)
+@test gnrank(G-G) == 0 &&  gnrank(Ge-Ge) == 0 &&  gnrank(Ge-Ge) == 0 && gnrank(Gs) == 2 && 
+      gnrank(Gs-Gs) == 0 && gnrank(Gs) == 2 && gnrank(Gsb-Gsb) == 0
+@test isregular(Gs) && isregular(Gsb)
+
+@test iszero(inv(G)*G-I) && iszero(inv(Gs)*Gs-I) && iszero(inv(Gsb)*Gsb-I) #&& iszero(inv(Gb)*Gb-I) 
+@test iszero(ldiv(G,G)-I) && iszero(ldiv(Gs,Gs)-I) && iszero(ldiv(Gsb,Gsb)-I) #&& iszero(ldiv(Gb,Gb)-I)
+@test iszero(rdiv(G,G)-I) && iszero(rdiv(Gs,Gs)-I) && iszero(rdiv(Gsb,Gsb)-I) #&& iszero(rdiv(Gb,Gb)-I)
+
+Gs1 = gss2ss(Gs)[1];
+@test iszero(ldiv(Gs1,Gs) - I) && iszero(rdiv(Gs1,Gs) - I) && 
+      iszero(ldiv(Gs,Gs1) - I) && iszero(rdiv(Gs,Gs1) - I)
+
 
 G = dss(A,E,B,C,D,Ts=0.1);
 Ge = dss(Symmetric(A),Diagonal(E),B,C,D,Ts=0.1);
