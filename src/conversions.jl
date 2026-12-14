@@ -237,7 +237,7 @@ function c2d(sysc::SparseDescriptorStateSpace{T}, Ts::Real;
    A, E, B, C, D = dssdata(T1,sysc)
    prewarp_freq == 0 ? t = Ts : t = 2*tan(prewarp_freq*Ts/2)/prewarp_freq 
    Ed = E-t/2*A               # Ed = E - A*T/2 
-   X = Ed\Matrix(B*t)         # X = (E - A*T/2)\B*T 
+   X = _sparse_lu(Ed) \ Matrix(B*t) # X = (E - A*T/2)\B*T 
    mul!(D,C,X,T1(0.5),T1(1.)) # Dd = D + (T/2)*C*(E - A*T/2)\B = D + C*X/2
    Ad = E+t/2*A               # Ad = E + A*T/2;  Cd = C
    Bd = sparse(E*X)           # Bd = E * (E - A*T/2) \ B*T  

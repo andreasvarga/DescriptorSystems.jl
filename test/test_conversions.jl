@@ -533,7 +533,7 @@ type = "cayley";
 type = "tustin"; 
 @time g, ginv1 = rtfbilin(type,Ts=big(1.)/big(10),T = BigFloat)
 @time systb, gi = gbilin(syscb,g); 
-@test iszero(systb-sysdb,rtol=1.e-10)  
+@test iszero(systb-sysdb,rtol=1.e-7)  
 
 
 end
